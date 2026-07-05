@@ -1,0 +1,220 @@
+// =============================================
+// Dark Enterprise Pro — Design System
+// Bytedance Lark / Tencent Cloud Console style
+// =============================================
+
+:root {
+  // Backgrounds
+  --bg-primary: #0d0f14;
+  --bg-secondary: #141720;
+  --bg-surface: #1a1d28;
+  --bg-elevated: #1f222e;
+  --bg-hover: rgba(78, 110, 242, 0.06);
+  --bg-active: rgba(78, 110, 242, 0.12);
+
+  // Accent
+  --accent: #4e6ef2;
+  --accent-light: #6b89f5;
+  --accent-dim: rgba(78, 110, 242, 0.12);
+
+  // Text
+  --text-primary: #e8eaf0;
+  --text-secondary: #9095a5;
+  --text-muted: #5a5f6e;
+  --text-disabled: #3a3d48;
+
+  // Border
+  --border-default: #2a2d3a;
+  --border-active: #4e6ef2;
+  --border-hover: rgba(78, 110, 242, 0.5);
+  --border-focus: rgba(78, 110, 242, 0.8);
+
+  // Status colors
+  --success: #00c896;
+  --warning: #f5a623;
+  --error: #f04864;
+
+  // Spacing
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-2xl: 48px;
+
+  // Radius
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  // Shadows
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 0 30px rgba(78, 110, 242, 0.15);
+  --shadow-glow: 0 0 12px rgba(78, 110, 242, 0.5);
+
+  // Typography
+  --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-base: 14px;
+  --font-size-md: 16px;
+  --font-size-lg: 20px;
+  --font-size-xl: 24px;
+  --font-size-2xl: 32px;
+
+  // Transitions
+  --transition-fast: 0.15s ease;
+  --transition-base: 0.25s ease;
+  --transition-slow: 0.4s ease;
+
+  // Sidebar
+  --sidebar-width: 220px;
+
+  // Legacy aliases — keep existing pages working
+  --bg-base: var(--bg-primary);
+  --bg-surface-alt: var(--bg-secondary);
+  --bg-card: rgba(26, 29, 40, 0.9);
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+  --color-success: #00c896;
+  --color-warning: #f5a623;
+  --color-danger: #f04864;
+  --color-info: #4e6ef2;
+  --border-base: var(--border-default);
+  --border-radius-card: 8px;
+  --border-radius-button: 6px;
+  --border-radius-input: 4px;
+  --border-radius-badge: 20px;
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.4);
+  --shadow-hover: 0 0 20px rgba(78, 110, 242, 0.15), 0 4px 24px rgba(0, 0, 0, 0.5);
+  --shadow-active: 0 0 30px rgba(78, 110, 242, 0.25), 0 4px 32px rgba(0, 0, 0, 0.6);
+  --accent-hover: #6b86f5;
+  --teal: #00d2d3;
+  --teal-dim: rgba(0, 210, 211, 0.15);
+  --breakpoint-mobile: 768px;
+}
+
+// --- SCSS variables ---
+$bg-primary: #0d0f14;
+$bg-secondary: #141720;
+$bg-surface: #1a1d28;
+$bg-elevated: #1f222e;
+$accent: #4e6ef2;
+$accent-light: #6b89f5;
+$text-primary: #e8eaf0;
+$text-secondary: #9095a5;
+$text-muted: #5a5f6e;
+$border-default: #2a2d3a;
+$border-active: #4e6ef2;
+$success: #00c896;
+$warning: #f5a623;
+$error: #f04864;
+$breakpoint-mobile: 768px;
+
+// Legacy SCSS aliases
+$bg-base: $bg-primary;
+$bg-surface-alt: $bg-secondary;
+$border-base: $border-default;
+$accent-hover: $accent-light;
+$teal: #00d2d3;
+$teal-dim: rgba(0, 210, 211, 0.15);
+
+// --- Mixins ---
+@mixin dark-card {
+  background: rgba(26, 29, 40, 0.9);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-md);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+
+  &:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-lg);
+  }
+}
+
+@mixin glow-text($color: var(--accent)) {
+  color: $color;
+  text-shadow: 0 0 20px rgba(78, 110, 242, 0.4);
+}
+
+@mixin input-dark {
+  background: rgba(13, 15, 20, 0.6) !important;
+  border: 1px solid var(--border-default) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--text-primary) !important;
+  transition: border-color var(--transition-base), box-shadow var(--transition-base) !important;
+
+  &:focus,
+  &.is-focus {
+    border-color: var(--border-active) !important;
+    box-shadow: 0 0 0 3px var(--accent-dim) !important;
+    outline: none !important;
+  }
+
+  &::placeholder {
+    color: var(--text-muted) !important;
+  }
+}
+
+@mixin status-badge($color) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  background: rgba($color, 0.12);
+  border: 1px solid rgba($color, 0.3);
+  color: $color;
+}
+
+// --- Keyframes ---
+@keyframes gradientShift {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes pulse-ring {
+  0%   { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(78, 110, 242, 0.4); }
+  70%  { transform: scale(1);    box-shadow: 0 0 0 10px rgba(78, 110, 242, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(78, 110, 242, 0); }
+}
+
+@keyframes shimmer {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes floatY {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-8px); }
+}
+
+@keyframes borderGlow {
+  0%, 100% { border-color: var(--border-default); }
+  50%       { border-color: var(--border-hover); box-shadow: var(--shadow-glow); }
+}
+
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes particleFloat {
+  0%   { transform: translateY(0) scale(1); opacity: 0.3; }
+  50%  { transform: translateY(-30px) scale(1.2); opacity: 0.7; }
+  100% { transform: translateY(-60px) scale(0.6); opacity: 0; }
+}
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

@@ -1,0 +1,39 @@
+# Compiled
+target/
+*.class
+*.jar
+*.war
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets (生产配置文件含真实密钥，禁止提交)
+.env
+application-prod.yml
+application-prod.yaml
+**/application-prod.yml
+
+# Logs
+logs/
+*.log
+
+# Temp
+*.tmp
+*.swp
+*.swo
+*.mp4
+*.mov
+temp/
+
+# Local diagnostics / generated metadata
+.playwright-cli/
+effective-pom
+effective-pom.xml
+acf-infra-cp.txt
+**/acf-infra-cp.txt

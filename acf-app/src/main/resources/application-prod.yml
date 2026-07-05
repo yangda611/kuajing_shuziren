@@ -1,0 +1,149 @@
+# =============================================================================
+# AI Content Factory (ACF) — 生产环境配置（prod profile）
+# =============================================================================
+# 使用场景：Docker 容器化部署，所有密钥通过环境变量注入
+# 安全要求：绝不在此文件中写任何真实密码、密钥、Token
+# 与 dev 的区别：
+#   1. 数据库/Redis 地址通过环境变量注入（MYSQL_HOST, REDIS_HOST）
+#   2. 所有密码通过 ${VAR} 强制从环境变量读取，不提供默认值
+#   3. JWT 密钥必须从环境变量读取，无默认值（应用启动会失败如果未设置）
+#   4. 不开启 SQL 日志（避免生产环境磁盘被日志撑爆）
+#   5. Mock 支付在生产初期可开启，正式运营后必须关闭
+# =============================================================================
+
+spring:
+  datasource:
+    # JDBC URL
+    # MYSQL_HOST 环境变量指定数据库主机名（Docker 网络中为 mysql）
+    # 为什么用 Docker 服务名而非 IP？—— Docker Compose 内部 DNS 解析服务名，
+    # 容器重启 IP 变化不影响连接
+    url: jdbc:mysql://${MYSQL_HOST:mysql}:3306/ai_content_factory?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+    username: root
+    # 生产环境密码必须通过环境变量注入，不提供默认值
+    # 如果 MYSQL_ROOT_PASSWORD 未设置，启动直接失败（fail-fast 比静默用错密码更好）
+    password: ${MYSQL_ROOT_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: 6379
+      password: ${REDIS_PASSWORD}
+      timeout: 3000ms
+
+# ===========================================================================
+# MyBatis-Plus 配置（生产环境 — 不打印 SQL 日志）
+# ===========================================================================
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# ===========================================================================
+# 套餐与活动配置
+# ===========================================================================
+membership:
+  plans:
+    - code: ANNUAL
+      name: "年度会员"
+      price: 1980.00
+      duration-months: 12
+      enabled: true
+  promotions:
+    - code: BUY1GET1_2026
+      applicable-plan-code: ANNUAL
+      gift-months: 12
+      valid-from: "2026-01-01T00:00:00"
+      valid-to: "2026-12-31T23:59:59"
+      max-uses-per-user: 1
+      enabled: true
+
+# ===========================================================================
+# AI 服务商配置（生产环境）
+# ===========================================================================
+# 与 dev 配置结构完全相同，但所有 API key 通过环境变量注入且无默认值，
+# 需要在 .env 或 Docker Compose environment 中配置。
+# 默认 provider 用 mock 是为了部署时不会因缺 key 而启动失败；
+# 接入真实 AI 服务时，修改对应 default-provider 并注入真实 key。
+# ===========================================================================
+ai:
+  text-generation:
+    default-provider: agnes
+    providers:
+      agnes:
+        model-id: ${AGNES_MODEL_ID:agnes-2.0-flash}
+        api-key: ${AGNES_API_KEY:}
+        endpoint: ${AGNES_ENDPOINT:https://apihub.agnes-ai.com/v1/chat/completions}
+  voice-clone:
+    default-provider: dify
+    providers:
+      dify:
+        model-id: ${DIFY_AUDIO_CLONE_WORKFLOW_NAME:audio_clone}
+        api-key: ${DIFY_AUDIO_CLONE_API_KEY:${DIFY_API_KEY}}
+        endpoint: ${DIFY_ENDPOINT:https://api.dify.ai/v1}
+  avatar-generation:
+    default-provider: veo
+    providers:
+      veo:
+        model-id: ${VEO_MODEL_ID:veo3.1-1080p-portrait}
+        api-key: ${VEO_API_KEY:}
+        endpoint: ${VEO_ENDPOINT:https://openclawroot.com}
+  legal-review:
+    default-provider: agnes
+    providers:
+      agnes:
+        model-id: ${AGNES_MODEL_ID:agnes-2.0-flash}
+        api-key: ${AGNES_API_KEY:}
+        endpoint: ${AGNES_ENDPOINT:https://apihub.agnes-ai.com/v1/chat/completions}
+  video-parse:
+    default-provider: dify
+    providers:
+      dify:
+        model-id: ${DIFY_WORKFLOW_NAME:video-to-text}
+        api-key: ${DIFY_API_KEY:}
+        endpoint: ${DIFY_ENDPOINT:https://api.dify.ai/v1}
+
+# ===========================================================================
+# 支付配置（生产环境必须关闭 Mock，启用真实支付渠道）
+# ===========================================================================
+pay:
+  mock:
+    # 生产环境初期可开启 Mock 支付（内部测试用）
+    # 正式上线收费后必须改为 false，并配置 wechat/alipay 的真实商户信息
+    enabled: true
+  wechat:
+    mch-id: ${WECHAT_MCH_ID:}
+    api-key: ${WECHAT_API_KEY:}
+  alipay:
+    app-id: ${ALIPAY_APP_ID:}
+    private-key: ${ALIPAY_PRIVATE_KEY:}
+
+# ===========================================================================
+# JWT 配置（生产环境 — 强制环境变量，无默认值）
+# ===========================================================================
+jwt:
+  # JWT 签名密钥 —— 必须从环境变量注入
+  # 生成方式：openssl rand -base64 32  或者在线随机生成器
+  # 如果 JWT_SECRET 未设置，应用将无法生成/验证 Token
+  secret: ${JWT_SECRET}
+  # Token 过期 7 天
+  expiration-ms: 604800000
+
+# ===========================================================================
+# 浏览器自动化发布
+# ===========================================================================
+publish:
+  browser:
+    # 生产环境服务器无 GUI，必须 headless
+    headless: true
+
+# ===========================================================================
+# 本地文件存储
+# ===========================================================================
+local:
+  storage:
+    base-path: /data/media
+    url-prefix: /media

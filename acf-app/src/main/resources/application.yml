@@ -1,0 +1,55 @@
+# =============================================================================
+# AI Content Factory (ACF) — Spring Boot 主配置文件
+# =============================================================================
+# 职责：
+#   1. 定义所有 profile 共享的基础配置（端口、应用名、日志、Swagger）
+#   2. 通过 spring.profiles.active 指定当前生效的环境（dev/prod/test）
+#   3. 不包含环境差异配置——差异配置在 application-{profile}.yml 中
+# =============================================================================
+
+server:
+  # 服务监听端口
+  # 为什么是 8080？—— 标准的 Spring Boot 默认端口，nginx 反向代理指向此端口，
+  # Docker 容器也 EXPOSE 8080。如果端口冲突，可改为其他值并同步修改 nginx upstream。
+  port: 8080
+
+spring:
+  application:
+    # 应用名称，用于 Spring Cloud 服务注册/日志标识
+    name: ai-content-factory
+  profiles:
+    # 当前激活的环境 profile
+    # - dev: 本地开发（默认），SQL 日志开启，真实 AI provider 调用
+    # - prod: 生产部署，环境变量注入密钥，关闭 SQL 日志
+    # - test: 单元测试，H2 内存库，无 Redis，使用测试替身避免外部调用
+    # 修改方式：用 SPRING_PROFILES_ACTIVE 环境变量覆盖，或在启动参数中指定
+    active: dev
+  jackson:
+    # JSON 序列化日期格式
+    # 为什么是 yyyy-MM-dd HH:mm:ss？—— 中国业务面向的 API 消费者习惯此格式，
+    # ISO-8601 格式含 T 分隔符，不适合中文环境
+    date-format: yyyy-MM-dd HH:mm:ss
+    # 时区统一为 Asia/Shanghai（UTC+8），避免跨服务器/容器时区不一致导致时间偏移
+    time-zone: Asia/Shanghai
+    # 仅序列化非 null 字段，减小响应体，前端也更清爽
+    # 为什么不用 non_empty？—— 空字符串和空集合是合法的业务值，不应被过滤
+    default-property-inclusion: non_null
+
+# 日志配置
+logging:
+  level:
+    # 全局默认 INFO 级别
+    root: INFO
+    # 项目包下开启 DEBUG，方便排查业务逻辑
+    # 生产环境可调高至 WARN（在 application-prod.yml 中覆盖）
+    com.aicontentfactory: DEBUG
+
+# SpringDoc / Swagger UI 配置
+springdoc:
+  api-docs:
+    # OpenAPI 3.0 JSON 端点路径
+    path: /api-docs
+  swagger-ui:
+    # Swagger UI 访问路径
+    # 访问 http://localhost:8080/swagger-ui.html 查看 API 文档
+    path: /swagger-ui.html

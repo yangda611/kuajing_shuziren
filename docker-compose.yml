@@ -1,0 +1,202 @@
+﻿# =============================================================================
+# AI Content Factory (ACF) — Docker Compose 编排文件
+# =============================================================================
+# 启动方式：docker-compose up -d
+# 停止方式：docker-compose down
+# 查看日志：docker-compose logs -f
+# 重新构建：docker-compose build --no-cache
+# =============================================================================
+# 服务依赖关系：
+#   mysql ──┐
+#   redis ──┼──> backend-api ──┐
+#            └──> backend-worker │
+#   frontend ────────────────────┼──> nginx (端口 80)
+#                                │
+#   frontend ──(先于 nginx 启动)┘
+# =============================================================================
+# 为什么分离 backend-api 和 backend-worker？
+#   - api: 处理 HTTP 请求（用户注册/登录/查询等），需快速响应
+#   - worker: 处理后台任务（AI文案生成、视频合成、发布），CPU/内存密集型
+#   分离后可以独立扩缩容，互不影响。当前版本共享同一镜像。
+# =============================================================================
+
+services:
+  # ===========================================================================
+  # MySQL 8.0 数据库
+  # ===========================================================================
+  mysql:
+    image: mysql:8.0                      # 使用 MySQL 8.0 官方镜像
+    container_name: acf-mysql              # 容器名，方便 docker logs/exec 操作
+    restart: unless-stopped               # 异常退出自动重启，除非手动 docker stop
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}           # root 密码，从 .env 读取
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ai_content_factory} # 自动创建数据库
+    volumes:
+      # 数据库文件持久化到命名卷 mysql_data
+      # 为什么不用 bind mount？—— Docker 管理的命名卷性能更好、权限管理更简单
+      - mysql_data:/var/lib/mysql
+      # 初始化 SQL 脚本：容器首次启动时自动执行 sql/init/ 下所有 .sql 文件
+      # 执行顺序按文件名排序（01-schema.sql -> 02-data.sql）
+      - ./sql/init:/docker-entrypoint-initdb.d
+    ports:
+      # 暴露 3306 端口供宿主机直连调试
+      # 生产环境可移除 ports 段，仅通过 Docker 内部网络访问（更安全）
+      - "3306:3306"
+    healthcheck:
+      # 健康检查：用 mysqladmin ping 验证数据库可用性
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s     # 每 10 秒检查一次
+      timeout: 5s       # 单次检查超时时间
+      retries: 5        # 连续失败 5 次标记为 unhealthy
+      # 为什么需要 healthcheck？—— backend-api/worker 的 depends_on condition: service_healthy
+      # 确保数据库完全就绪后才启动后端服务，避免连接拒绝错误
+
+  # ===========================================================================
+  # Redis 7 缓存
+  # ===========================================================================
+  redis:
+    image: redis:7-alpine                 # Redis 7 Alpine 版（体积小，适合容器部署）
+    container_name: acf-redis
+    restart: unless-stopped
+    command: redis-server --requirepass ${REDIS_PASSWORD}  # 启用密码认证
+    volumes:
+      # RDB/AOF 持久化数据
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      # 健康检查：用 redis-cli ping（带密码认证）验证可用性
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ===========================================================================
+  # 后端 API 服务 — 处理 HTTP 请求
+  # ===========================================================================
+  backend-api:
+    build:
+      context: .                      # Docker 构建上下文 = 项目根目录
+      dockerfile: Dockerfile.backend   # 使用统一的 Dockerfile.backend
+    image: acf-backend:latest          # 构建产物的镜像名称
+    container_name: acf-backend-api
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod    # 激活生产环境配置
+      APP_ROLE: api                   # 应用角色：api（处理 Web 请求）
+      # 注意：worker 服务 APP_ROLE=worker，同一镜像不同行为
+      PAY_MOCK_ENABLED: "true"        # 启用 Mock 支付（正式收费后改为 "false"）
+      MYSQL_HOST: mysql               # 数据库主机名 = docker-compose 服务名
+      REDIS_HOST: redis               # Redis 主机名 = docker-compose 服务名
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      AGNES_ENDPOINT: ${AGNES_ENDPOINT:-https://apihub.agnes-ai.com/v1/chat/completions}
+      AGNES_API_KEY: ${AGNES_API_KEY}
+      AGNES_MODEL_ID: ${AGNES_MODEL_ID:-agnes-2.0-flash}
+      DIFY_ENDPOINT: ${DIFY_ENDPOINT:-https://api.dify.ai/v1}
+      DIFY_API_KEY: ${DIFY_API_KEY}
+      DIFY_AUDIO_CLONE_API_KEY: ${DIFY_AUDIO_CLONE_API_KEY}
+      DIFY_WORKFLOW_NAME: ${DIFY_WORKFLOW_NAME:-video-to-text}
+      DIFY_AUDIO_CLONE_WORKFLOW_NAME: ${DIFY_AUDIO_CLONE_WORKFLOW_NAME:-audio_clone}
+      VEO_ENDPOINT: ${VEO_ENDPOINT:-https://openclawroot.com}
+      VEO_API_KEY: ${VEO_API_KEY}
+      VEO_MODEL_ID: ${VEO_MODEL_ID:-veo3.1-1080p-portrait}
+    env_file:
+      - .env                          # 从 .env 文件读取所有环境变量
+    volumes:
+      - media_data:/data/media
+    depends_on:
+      mysql:
+        condition: service_healthy    # 等 MySQL 健康检查通过再启动
+      redis:
+        condition: service_healthy    # 等 Redis 健康检查通过再启动
+
+  # ===========================================================================
+  # 后端 Worker 服务 — 处理后台异步任务
+  # ===========================================================================
+  backend-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: acf-backend:latest
+    container_name: acf-backend-worker
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      APP_ROLE: worker                # 应用角色：worker（处理后台任务队列）
+      # 为什么 worker 需要相同的数据库/Redis 连接？
+      #   - 任务队列通过 Redis List/ZSet 实现
+      #   - 任务状态持久化在 MySQL
+      #   - 需要读取内容草稿、更新发布状态
+      PAY_MOCK_ENABLED: "true"
+      MYSQL_HOST: mysql
+      REDIS_HOST: redis
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      AGNES_ENDPOINT: ${AGNES_ENDPOINT:-https://apihub.agnes-ai.com/v1/chat/completions}
+      AGNES_API_KEY: ${AGNES_API_KEY}
+      AGNES_MODEL_ID: ${AGNES_MODEL_ID:-agnes-2.0-flash}
+      DIFY_ENDPOINT: ${DIFY_ENDPOINT:-https://api.dify.ai/v1}
+      DIFY_API_KEY: ${DIFY_API_KEY}
+      DIFY_AUDIO_CLONE_API_KEY: ${DIFY_AUDIO_CLONE_API_KEY}
+      DIFY_WORKFLOW_NAME: ${DIFY_WORKFLOW_NAME:-video-to-text}
+      DIFY_AUDIO_CLONE_WORKFLOW_NAME: ${DIFY_AUDIO_CLONE_WORKFLOW_NAME:-audio_clone}
+      VEO_ENDPOINT: ${VEO_ENDPOINT:-https://openclawroot.com}
+      VEO_API_KEY: ${VEO_API_KEY}
+      VEO_MODEL_ID: ${VEO_MODEL_ID:-veo3.1-1080p-portrait}
+    env_file:
+      - .env
+    volumes:
+      - media_data:/data/media
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ===========================================================================
+  # 前端 Vue3 应用
+  # ===========================================================================
+  frontend:
+    build: ./frontend                   # 构建上下文 = ./frontend 目录
+    image: acf-frontend:latest
+    container_name: acf-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend-api                     # 后端先启动再启前端（不等待 healthy）
+
+  # ===========================================================================
+  # Nginx 反向代理（统一入口，端口 80）
+  # ===========================================================================
+  nginx:
+    image: nginx:1.25-alpine            # Nginx 1.25 Alpine 版（轻量）
+    container_name: acf-nginx
+    restart: unless-stopped
+    volumes:
+      # 挂载自定义 nginx.conf（只读）
+      # Docker Compose 网络内部服务名作为 upstream 主机名
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - media_data:/data/media:ro
+    ports:
+      # 宿主机 80 端口 → 容器 80 端口
+      # 为什么用 80？—— HTTP 默认端口，用户无需输入端口号
+      # 生产环境应在 nginx 或外部 CDN 终止 HTTPS，此处不做 HTTPS 配置
+      - "80:80"
+    depends_on:
+      - backend-api
+      - frontend
+
+# ===========================================================================
+# 命名卷（Docker 管理的持久化存储）
+# ===========================================================================
+volumes:
+  # MySQL 数据卷：即使删除容器，数据库数据也不丢失
+  # 查看：docker volume ls
+  # 备份：docker run --rm -v mysql_data:/data -v $(pwd):/backup alpine tar czf /backup/mysql_backup.tar.gz -C /data .
+  mysql_data:
+  # Redis 数据卷：持久化 RDB 快照和 AOF 日志
+  redis_data:
+  # 媒体数据卷：视频、音频等生成文件存储
+  media_data:
