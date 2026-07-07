@@ -3,6 +3,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { adminApi } from '@/api/admin'
 import type { PromotionVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
+import { asArray } from '@/utils/apiShape'
 
 const promotions = ref<PromotionVO[]>([])
 const loading = ref(false)
@@ -26,7 +27,7 @@ async function fetchPromotions() {
   loading.value = true
   try {
     const res = await adminApi.getPromotions()
-    promotions.value = res.data.data
+    promotions.value = asArray<PromotionVO>(res.data.data)
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : '加载失败'
     ElMessage.error(msg)

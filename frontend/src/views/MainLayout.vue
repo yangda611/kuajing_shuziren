@@ -1,31 +1,46 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { gsap } from 'gsap'
 import { useAuthStore } from '@/store/auth'
+import { warmLikelyRoutes, warmRoute } from '@/utils/routeWarmup'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const routeSwitching = ref(false)
+let routeSwitchTimer: ReturnType<typeof window.setTimeout> | undefined
 
 const navItems = [
   { path: '/workbench',        icon: 'Edit',         label: '工作台' },
-  { path: '/my-materials',     icon: 'FolderOpened', label: '我的素材' },
+  { path: '/my-materials',     icon: 'FolderOpened', label: '素材中心' },
   { path: '/task-center',      icon: 'Clock',        label: '任务中心' },
-  { path: '/publish-accounts', icon: 'Link',         label: '发布账号' },
   { path: '/membership/plans', icon: 'Star',         label: '会员中心' },
 ]
 
 const adminItems = [
   { path: '/admin/dashboard',  label: '数据看板' },
   { path: '/admin/users',      label: '用户管理' },
+  { path: '/admin/materials',   label: '素材管理' },
+  { path: '/admin/tasks',       label: '任务记录' },
   { path: '/admin/orders',     label: '订单管理' },
   { path: '/admin/promotions', label: '营销活动' },
 ]
 
 function isActive(path: string) {
   return route.path === path || route.path.startsWith(path + '/')
+}
+
+function warmPath(path: string) {
+  warmRoute(path, authStore.isAdmin)
+}
+
+function goPath(path: string) {
+  warmPath(path)
+  if (route.path !== path) {
+    router.push(path)
+  }
 }
 
 async function handleLogout() {
@@ -46,6 +61,7 @@ onMounted(async () => {
   if (!authStore.user && authStore.token) {
     await authStore.fetchMe()
   }
+  warmLikelyRoutes(route.path, authStore.isAdmin)
 
   gsap.from('.sidebar-nav-item', {
     x: -24,
@@ -71,12 +87,31 @@ onMounted(async () => {
     clearProps: 'opacity',
   })
 })
+
+watch(
+  () => route.path,
+  (path) => {
+    warmLikelyRoutes(path, authStore.isAdmin)
+    routeSwitching.value = false
+    void nextTick(() => {
+      routeSwitching.value = true
+      if (routeSwitchTimer) window.clearTimeout(routeSwitchTimer)
+      routeSwitchTimer = window.setTimeout(() => {
+        routeSwitching.value = false
+      }, 240)
+    })
+  },
+)
+
+onBeforeUnmount(() => {
+  if (routeSwitchTimer) window.clearTimeout(routeSwitchTimer)
+})
 </script>
 
 <template>
   <div class="main-layout-container">
     <aside class="main-sidebar pc-only">
-      <div class="sidebar-logo-wrap" @click="router.push('/workbench')">
+      <div class="sidebar-logo-wrap" @mouseenter="warmPath('/workbench')" @focusin="warmPath('/workbench')" @click="goPath('/workbench')">
         <div class="sidebar-logo-icon">
           <svg width="28" height="28" viewBox="0 0 48 48" fill="none">
             <rect x="4" y="4" width="18" height="18" rx="4" fill="#4e6ef2"/>
@@ -97,7 +132,9 @@ onMounted(async () => {
           :key="item.path"
           class="sidebar-nav-item"
           :class="{ active: isActive(item.path) }"
-          @click="router.push(item.path)"
+          @mouseenter="warmPath(item.path)"
+          @focusin="warmPath(item.path)"
+          @click="goPath(item.path)"
         >
           <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
           <span class="nav-label">{{ item.label }}</span>
@@ -114,7 +151,9 @@ onMounted(async () => {
             :key="item.path"
             class="sidebar-nav-item sidebar-nav-item--admin"
             :class="{ active: isActive(item.path) }"
-            @click="router.push(item.path)"
+            @mouseenter="warmPath(item.path)"
+            @focusin="warmPath(item.path)"
+            @click="goPath(item.path)"
           >
             <el-icon class="nav-icon"><Setting /></el-icon>
             <span class="nav-label">{{ item.label }}</span>
@@ -124,7 +163,7 @@ onMounted(async () => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="sidebar-user-section" @click="router.push('/membership/plans')">
+        <div class="sidebar-user-section" @mouseenter="warmPath('/membership/plans')" @focusin="warmPath('/membership/plans')" @click="goPath('/membership/plans')">
           <div class="user-avatar">
             <span class="avatar-initial">{{ authStore.isAdmin ? 'A' : 'U' }}</span>
           </div>
@@ -143,8 +182,10 @@ onMounted(async () => {
       </div>
     </aside>
 
-    <main class="main-content-area">
-      <router-view />
+    <main class="main-content-area" :class="{ 'main-content-area--switching': routeSwitching }">
+      <router-view v-slot="{ Component, route: childRoute }">
+        <component :is="Component" :key="childRoute.fullPath" class="route-stage" />
+      </router-view>
     </main>
 
     <nav class="mobile-bottom-nav mobile-only">
@@ -448,6 +489,7 @@ onMounted(async () => {
   overflow-y: auto;
   background: var(--bg-primary);
   position: relative;
+  contain: layout paint;
 
   &::before {
     content: '';
@@ -461,6 +503,56 @@ onMounted(async () => {
     pointer-events: none;
     z-index: 1;
   }
+}
+
+.route-stage {
+  min-height: 100%;
+}
+
+.main-content-area--switching .route-stage {
+  animation: page-route-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes page-route-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.995);
+    filter: saturate(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: saturate(1);
+  }
+}
+
+.route-fallback {
+  min-height: 220px;
+  padding: 28px 36px;
+}
+
+.route-fallback-bar {
+  display: block;
+  width: min(360px, 60vw);
+  height: 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(78, 110, 242, 0.12);
+  position: relative;
+}
+
+.route-fallback-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: route-loading 900ms ease-in-out infinite;
+}
+
+@keyframes route-loading {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(260%); }
 }
 
 .mobile-bottom-nav {
@@ -496,5 +588,20 @@ onMounted(async () => {
   .main-content-area {
     padding-bottom: 64px;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-content-area--switching .route-stage {
+    animation: page-route-fade 120ms ease both;
+  }
+
+  .route-fallback-bar::after {
+    animation: none;
+  }
+}
+
+@keyframes page-route-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 </style>

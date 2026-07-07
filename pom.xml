@@ -34,6 +34,7 @@
         <springdoc.version>2.3.0</springdoc.version>
         <jjwt.version>0.11.5</jjwt.version>
         <playwright.version>1.44.0</playwright.version>
+        <aws.sdk.version>2.30.31</aws.sdk.version>
     </properties>
 
     <dependencyManagement>
@@ -94,6 +95,11 @@
                 <groupId>com.microsoft.playwright</groupId>
                 <artifactId>playwright</artifactId>
                 <version>${playwright.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>s3</artifactId>
+                <version>${aws.sdk.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

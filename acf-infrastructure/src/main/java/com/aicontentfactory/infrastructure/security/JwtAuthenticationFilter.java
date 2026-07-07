@@ -57,6 +57,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (StringUtils.hasText(header) && header.startsWith("Bearer ")) {
             return header.substring(7);
         }
+        String streamToken = request.getParameter("token");
+        if (StringUtils.hasText(streamToken) && request.getRequestURI().startsWith("/api/task/")) {
+            return streamToken;
+        }
         return null;
     }
 }

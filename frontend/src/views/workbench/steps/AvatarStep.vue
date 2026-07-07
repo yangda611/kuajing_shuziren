@@ -1,374 +1,384 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { gsap } from 'gsap'
 import { materialApi } from '@/api/material'
 import { avatarApi } from '@/api/avatar'
-import type { AvatarClipVO, AvatarProfileVO, MaterialVO } from '@/types/api'
+import type { AvatarClipVO, MaterialVO } from '@/types/api'
+import { asArray } from '@/utils/apiShape'
+import { cachedResource } from '@/utils/resourceCache'
+import { officialVideoMaterials } from '@/utils/routeWarmup'
 
 const props = defineProps<{
   voiceClipId: number
   traceId: string
 }>()
 
-const emit = defineEmits<{
+defineEmits<{
   done: [params: { avatarClipId: number }]
 }>()
 
-const profiles = ref<AvatarProfileVO[]>([])
-const selectedProfileId = ref<number | null>(null)
+const materials = ref<MaterialVO[]>([])
+const selectedMaterialId = ref<number | null>(null)
+const selectedCategory = ref('')
+const selectedScope = ref('')
+const loading = ref(false)
 const generating = ref(false)
 const clip = ref<AvatarClipVO | null>(null)
-const loadingProfiles = ref(false)
+let pollTimer: ReturnType<typeof window.setTimeout> | undefined
 
-const imageMaterials = ref<MaterialVO[]>([])
-const loadingMaterials = ref(false)
-const selectedImageMaterialId = ref<number | null>(null)
-const uploadingImage = ref(false)
-const creating = ref(false)
-const createName = ref('')
-const imageInputRef = ref<HTMLInputElement | null>(null)
-
-const selectedImage = computed(() =>
-  imageMaterials.value.find((item) => item.id === selectedImageMaterialId.value) ?? null
+const selectedMaterial = computed(() =>
+  materials.value.find((item) => item.id === selectedMaterialId.value) ?? null
 )
 
-async function loadProfiles() {
-  loadingProfiles.value = true
+const categories = computed(() => Array.from(new Set(materials.value.map((item) => item.category).filter(Boolean))))
+const isWorking = computed(() => clip.value?.status === 'PENDING' || clip.value?.status === 'RUNNING')
+
+async function loadTemplates() {
+  loading.value = true
   try {
-    const res = await avatarApi.getProfiles()
-    profiles.value = res.data.data
-    if (!selectedProfileId.value && profiles.value.length > 0) {
-      selectedProfileId.value = profiles.value[0].id
+    materials.value = selectedScope.value === 'OFFICIAL' && !selectedCategory.value
+      ? await officialVideoMaterials()
+      : await cachedResource(
+          `material:list:${selectedScope.value || 'ALL'}:VIDEO:${selectedCategory.value || ''}`,
+          async () => {
+            const res = await materialApi.list('VIDEO', selectedScope.value || undefined, selectedCategory.value || undefined)
+            return asArray<MaterialVO>(res.data.data)
+          },
+          selectedScope.value === 'USER' ? 30_000 : 2 * 60_000,
+        )
+    if (!materials.value.some((item) => item.id === selectedMaterialId.value)) {
+      selectedMaterialId.value = null
+    }
+    if (!selectedMaterialId.value && materials.value.length > 0) {
+      selectedMaterialId.value = materials.value[0].id
     }
   } catch {
-    ElMessage.warning('加载数字人列表失败')
+    ElMessage.warning('加载数字人模板失败')
   } finally {
-    loadingProfiles.value = false
-  }
-}
-
-async function loadMaterials() {
-  loadingMaterials.value = true
-  try {
-    const res = await materialApi.list('IMAGE')
-    imageMaterials.value = res.data.data
-    if (!selectedImageMaterialId.value && imageMaterials.value.length > 0) {
-      selectedImageMaterialId.value = imageMaterials.value[0].id
-    }
-  } catch {
-    ElMessage.warning('加载图片素材失败')
-  } finally {
-    loadingMaterials.value = false
-  }
-}
-
-function openImagePicker() {
-  imageInputRef.value?.click()
-}
-
-async function handleImageChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  uploadingImage.value = true
-  try {
-    await materialApi.upload({ file, type: 'IMAGE' })
-    ElMessage.success('图片素材已上传')
-    await loadMaterials()
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : '上传失败'
-    ElMessage.error(msg)
-  } finally {
-    uploadingImage.value = false
-    input.value = ''
-  }
-}
-
-async function handleCreateProfile() {
-  if (!selectedImageMaterialId.value) {
-    ElMessage.warning('请先选择或上传图片素材')
-    return
-  }
-  creating.value = true
-  try {
-    const res = await avatarApi.createProfile({
-      sourceMaterialId: selectedImageMaterialId.value,
-      name: createName.value.trim() || '数字人形象',
-    })
-    const profile = res.data.data
-    await loadProfiles()
-    selectedProfileId.value = profile.id
-    ElMessage.success('数字人形象已创建')
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : '创建失败'
-    ElMessage.error(msg)
-  } finally {
-    creating.value = false
+    loading.value = false
   }
 }
 
 async function handleGenerate() {
-  if (!selectedProfileId.value) {
-    ElMessage.warning('请选择数字人形象')
+  if (!selectedMaterial.value) {
+    ElMessage.warning('请先选择数字人视频')
     return
   }
   generating.value = true
   try {
-    const res = await avatarApi.generate(props.voiceClipId, selectedProfileId.value)
+    const profileRes = await avatarApi.createProfile({
+      sourceMaterialId: selectedMaterial.value.id,
+      name: selectedMaterial.value.displayName || `数字人 ${selectedMaterial.value.id}`,
+    })
+    const res = await avatarApi.generate(props.voiceClipId, profileRes.data.data.id)
     clip.value = res.data.data
-    ElMessage.success('数字人视频生成成功')
+    ElMessage.success('数字人合成任务已提交，预计需要几分钟')
+    schedulePoll()
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : '生成失败'
-    ElMessage.error(msg)
+    ElMessage.error(e instanceof Error ? e.message : '提交合成失败')
   } finally {
     generating.value = false
   }
 }
 
-function handleNext() {
-  if (clip.value) {
-    emit('done', { avatarClipId: clip.value.id })
+function schedulePoll() {
+  if (!clip.value || !isWorking.value) return
+  if (pollTimer) window.clearTimeout(pollTimer)
+  pollTimer = window.setTimeout(async () => {
+    try {
+      const res = await avatarApi.getClipsByTraceId(props.traceId)
+      const latest = asArray<AvatarClipVO>(res.data.data).find((item) => item.id === clip.value?.id)
+      if (latest) clip.value = latest
+    } finally {
+      schedulePoll()
+    }
+  }, 5000)
+}
+
+function formatSize(bytes?: number) {
+  if (!bytes) return '-'
+  return `${(bytes / 1024 / 1024).toFixed(1)}MB`
+}
+
+function posterVideoUrl(item: MaterialVO) {
+  if (!item.url) return ''
+  return item.url.includes('#') ? item.url : `${item.url}#t=0.6`
+}
+
+function seekPreviewFrame(event: Event) {
+  const video = event.target as HTMLVideoElement
+  if (Number.isFinite(video.duration) && video.duration > 1 && video.currentTime < 0.5) {
+    video.currentTime = Math.min(0.6, video.duration - 0.1)
   }
 }
 
 onMounted(async () => {
-  await Promise.all([loadProfiles(), loadMaterials()])
-  gsap.from('.avatar-step-inner .module-card', {
+  await loadTemplates()
+  gsap.from('.avatar-template-step .motion-item', {
     y: 14,
     opacity: 0,
-    duration: 0.4,
-    stagger: 0.08,
+    duration: 0.35,
+    stagger: 0.04,
     ease: 'power2.out',
     clearProps: 'transform,opacity',
   })
 })
+
+onBeforeUnmount(() => {
+  if (pollTimer) window.clearTimeout(pollTimer)
+})
 </script>
 
 <template>
-  <div class="avatar-step-inner">
-    <h2>第3步：图片与数字人</h2>
-
-    <div class="module-grid">
-      <section class="module-card">
-        <div class="module-head">
-          <div>
-            <h3>图片素材</h3>
-            <p>可直接上传或从已有素材中选择</p>
-          </div>
-          <el-button :loading="uploadingImage" plain @click="openImagePicker">上传图片</el-button>
-          <input ref="imageInputRef" type="file" accept="image/*" hidden @change="handleImageChange" />
-        </div>
-
-        <div v-if="loadingMaterials" class="empty-block">加载中...</div>
-        <div v-else-if="imageMaterials.length === 0" class="empty-block">暂无图片素材</div>
-        <div v-else class="material-grid">
-          <div
-            v-for="item in imageMaterials"
-            :key="item.id"
-            class="material-item"
-            :class="{ active: item.id === selectedImageMaterialId }"
-            @click="selectedImageMaterialId = item.id"
-          >
-            <img :src="item.url" alt="material" />
-            <div class="material-meta">
-              <span>#{{ item.id }}</span>
-              <span>{{ item.createTime }}</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="module-card">
-        <div class="module-head">
-          <div>
-            <h3>创建数字人</h3>
-            <p>基于选中的图片创建形象档案</p>
-          </div>
-        </div>
-
-        <el-form label-position="top">
-          <el-form-item label="形象名称">
-            <el-input v-model="createName" placeholder="例如：品牌主理人" />
-          </el-form-item>
-        </el-form>
-
-        <div class="selected-box">
-          <span class="selected-label">已选图片</span>
-          <strong>{{ selectedImage ? `#${selectedImage.id}` : '未选择' }}</strong>
-        </div>
-
-        <el-button type="primary" :loading="creating" @click="handleCreateProfile" class="block-btn">
-          创建数字人
-        </el-button>
-      </section>
-    </div>
-
-    <section class="module-card">
-      <div class="module-head">
-        <div>
-          <h3>数字人档案</h3>
-          <p>创建完成后可用于后续视频生成</p>
-        </div>
+  <div class="avatar-template-step">
+    <header class="step-head motion-item">
+      <div>
+        <h2>第 3 步：数字人合成</h2>
+        <p>选择官方或个人数字人视频模板后提交合成。接口处理时间较长，通常需要几分钟，可离开页面并在任务中心查看结果。</p>
       </div>
+    </header>
 
-      <el-form label-position="top" class="profile-form">
-        <el-form-item label="选择数字人">
-          <el-select v-model="selectedProfileId" placeholder="请选择数字人" :loading="loadingProfiles" style="width: 100%">
-            <el-option
-              v-for="p in profiles"
-              :key="p.id"
-              :label="p.name"
-              :value="p.id"
-            />
+    <section class="template-layout">
+      <div class="template-browser motion-item">
+        <div class="filter-row">
+          <el-select v-model="selectedScope" clearable placeholder="来源" style="width: 150px" @change="loadTemplates">
+            <el-option label="官方素材" value="OFFICIAL" />
+            <el-option label="我的素材" value="USER" />
           </el-select>
-        </el-form-item>
-      </el-form>
-
-      <el-button type="primary" :loading="generating" @click="handleGenerate" class="block-btn">
-        生成数字人视频
-      </el-button>
-
-      <div v-if="clip" class="result-box">
-        <el-descriptions :column="1" border>
-          <el-descriptions-item label="状态">
-            <el-tag :type="clip.status === 'SUCCESS' ? 'success' : 'warning'">{{ clip.status }}</el-tag>
-          </el-descriptions-item>
-        </el-descriptions>
-        <div class="video-player">
-          <video v-if="clip.videoUrl" :src="clip.videoUrl" controls />
+          <el-select v-model="selectedCategory" clearable placeholder="分类" style="width: 190px" @change="loadTemplates">
+            <el-option v-for="item in categories" :key="item" :label="item" :value="item" />
+          </el-select>
         </div>
-        <el-button type="primary" @click="handleNext">确认，进入下一步</el-button>
+
+        <div v-loading="loading" class="template-grid">
+          <div v-if="materials.length === 0" class="empty-block">暂无数字人视频</div>
+          <button
+            v-for="item in materials"
+            :key="item.id"
+            type="button"
+            class="template-card motion-item"
+            :class="{ active: item.id === selectedMaterialId }"
+            @click="selectedMaterialId = item.id"
+          >
+            <video
+              :key="`${item.id}-${item.url}`"
+              :src="posterVideoUrl(item)"
+              muted
+              playsinline
+              preload="metadata"
+              @loadedmetadata="seekPreviewFrame"
+            />
+            <span class="source-badge">{{ item.scope === 'OFFICIAL' ? '官方' : '我的' }}</span>
+            <strong>{{ item.displayName || `模板 #${item.id}` }}</strong>
+            <small>{{ item.category || '未分类' }} / {{ item.durationSeconds || '-' }}s / {{ formatSize(item.sizeBytes) }}</small>
+          </button>
+        </div>
       </div>
+
+      <aside class="selected-panel motion-item">
+        <div class="preview-shell">
+          <video
+            v-if="selectedMaterial"
+            :key="`${selectedMaterial.id}-${selectedMaterial.url}`"
+            :src="selectedMaterial.url"
+            controls
+            autoplay
+            muted
+            loop
+            playsinline
+            preload="metadata"
+          />
+          <div v-else class="empty-block">请选择模板</div>
+        </div>
+
+        <div class="selected-info">
+          <h3>{{ selectedMaterial?.displayName || '未选择数字人' }}</h3>
+          <p>{{ selectedMaterial?.category || '-' }}</p>
+          <el-button
+            type="primary"
+            :loading="generating"
+            :disabled="!selectedMaterial || isWorking"
+            class="block-btn"
+            @click="handleGenerate"
+          >
+            合成数字人
+          </el-button>
+        </div>
+
+        <div v-if="clip" class="result-box">
+          <div class="result-head">
+            <el-tag :type="clip.status === 'SUCCESS' ? 'success' : clip.status === 'FAILED' ? 'danger' : 'warning'">
+              {{ clip.status === 'SUCCESS' ? '已完成' : clip.status === 'FAILED' ? '失败' : '生成中' }}
+            </el-tag>
+            <router-link to="/task-center">去任务中心</router-link>
+          </div>
+          <p v-if="isWorking">正在后台合成，页面会自动刷新状态。你也可以先去做其他操作。</p>
+          <video v-if="clip.videoUrl" :src="clip.videoUrl" controls playsinline class="result-video" />
+          <el-button v-if="clip.videoUrl" type="primary" tag="a" :href="clip.videoUrl" download class="block-btn">
+            下载视频
+          </el-button>
+        </div>
+      </aside>
     </section>
   </div>
 </template>
 
 <style scoped>
-.avatar-step-inner {
+.avatar-template-step {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.module-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.module-card {
-  padding: 16px;
+.step-head,
+.template-browser,
+.selected-panel {
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.035);
 }
 
-.module-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+.step-head {
+  padding: 18px;
 }
 
-.module-head h3 {
-  margin: 0 0 4px;
+.step-head h2 {
+  margin: 0 0 6px;
 }
 
-.module-head p {
+.step-head p,
+.selected-info p,
+.result-box p {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 12px;
 }
 
-.material-grid {
+.template-layout {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
 }
 
-.material-item {
-  padding: 10px;
+.template-browser,
+.selected-panel {
+  padding: 14px;
+}
+
+.filter-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.template-grid {
+  min-height: 360px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.template-card {
+  position: relative;
+  text-align: left;
+  color: var(--text-primary);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.03);
-  text-align: left;
-  color: inherit;
+  padding: 8px;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
 
-.material-item.active {
+.template-card:hover,
+.template-card.active {
   border-color: var(--accent);
-  background: rgba(78, 110, 242, 0.12);
 }
 
-.material-item img {
+.template-card:hover {
+  transform: translateY(-2px);
+}
+
+.template-card video,
+.preview-shell video,
+.preview-shell .empty-block {
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 9 / 14;
+  border-radius: var(--radius-sm);
+  background: #000;
+}
+
+.template-card video,
+.preview-shell video {
   object-fit: cover;
   display: block;
-  border-radius: var(--radius-sm);
 }
 
-.material-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--text-secondary);
+.source-badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.58);
+  color: #fff;
   font-size: 12px;
 }
 
-.empty-block,
-.selected-box,
-.result-box {
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.03);
-  padding: 12px;
+.template-card strong,
+.template-card small {
+  display: block;
+  margin-top: 8px;
 }
 
-.empty-block {
-  text-align: center;
-  color: var(--text-muted);
-}
-
-.selected-box {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.selected-label {
+.template-card small {
   color: var(--text-secondary);
+}
+
+.selected-info {
+  margin: 14px 0;
+}
+
+.selected-info h3 {
+  margin: 0 0 6px;
 }
 
 .block-btn {
   width: 100%;
-}
-
-.profile-form {
-  margin-bottom: 12px;
-}
-
-.result-box {
   margin-top: 12px;
 }
 
-.video-player {
-  margin: 14px 0;
+.result-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--border-default);
+  padding-top: 12px;
 }
 
-.video-player video {
+.result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.result-video {
   width: 100%;
-  max-height: 420px;
+  max-height: 48vh;
+  border-radius: var(--radius-sm);
   background: #000;
 }
 
+.empty-block {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-default);
+}
+
 @media (max-width: 1100px) {
-  .module-grid {
+  .template-layout {
     grid-template-columns: 1fr;
   }
 }

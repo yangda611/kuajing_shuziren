@@ -6,6 +6,10 @@
 # =============================================================================
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 120MB
+      max-request-size: 120MB
   # ===========================================================================
   # 数据库配置（MySQL 8.0）
   # ===========================================================================
@@ -108,18 +112,17 @@ ai:
     providers:
       dify:
         model-id: ${DIFY_AUDIO_CLONE_WORKFLOW_NAME:audio_clone}
-        api-key: ${DIFY_AUDIO_CLONE_API_KEY:${DIFY_API_KEY:}}
+        api-key: ${DIFY_AUDIO_CLONE_API_KEY:}
         endpoint: ${DIFY_ENDPOINT:https://api.dify.ai/v1}
 
   # ---- 数字人生成 ----
   avatar-generation:
-    default-provider: veo
+    default-provider: dify
     providers:
-      veo:
-        model-id: veo3.1-1080p-portrait
-        api-key: ${VEO_API_KEY:}
-        endpoint: https://openclawroot.com
-
+      dify:
+        model-id: ${DIFY_AVATAR_WORKFLOW_NAME:shuziren_video}
+        api-key: ${DIFY_AVATAR_API_KEY:}
+        endpoint: ${DIFY_ENDPOINT:https://api.dify.ai/v1}
   # ---- 法务审核（跨境合规检查）----
   legal-review:
     default-provider: agnes
@@ -135,7 +138,7 @@ ai:
     providers:
       dify:
         model-id: ${DIFY_WORKFLOW_NAME:video-to-text}
-        api-key: ${DIFY_API_KEY:}
+        api-key: ${DIFY_VIDEO_PARSE_API_KEY:}
         endpoint: ${DIFY_ENDPOINT:https://api.dify.ai/v1}
 
 # ===========================================================================
@@ -164,6 +167,19 @@ local:
     base-path: /data/media
     # 静态资源 URL 前缀，nginx 将 /media/** 请求直接指向本地磁盘，不经过 Spring
     url-prefix: /media
+
+media:
+  storage:
+    provider: ${MEDIA_STORAGE_PROVIDER:local}
+
+r2:
+  storage:
+    endpoint: ${R2_ENDPOINT:https://d2b592239f983d53390e6bce12d659c2.r2.cloudflarestorage.com}
+    public-base-url: ${R2_PUBLIC_BASE_URL:}
+    bucket: ${R2_BUCKET:ip-agent}
+    access-key-id: ${R2_ACCESS_KEY_ID:}
+    secret-access-key: ${R2_SECRET_ACCESS_KEY:}
+    presign-minutes: ${R2_PRESIGN_MINUTES:60}
 
 # ===========================================================================
 # JWT 认证配置

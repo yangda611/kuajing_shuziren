@@ -58,6 +58,8 @@ services:
     image: redis:7-alpine                 # Redis 7 Alpine 版（体积小，适合容器部署）
     container_name: acf-redis
     restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
     command: redis-server --requirepass ${REDIS_PASSWORD}  # 启用密码认证
     volumes:
       # RDB/AOF 持久化数据
@@ -85,23 +87,30 @@ services:
       SPRING_PROFILES_ACTIVE: prod    # 激活生产环境配置
       APP_ROLE: api                   # 应用角色：api（处理 Web 请求）
       # 注意：worker 服务 APP_ROLE=worker，同一镜像不同行为
-      PAY_MOCK_ENABLED: "true"        # 启用 Mock 支付（正式收费后改为 "false"）
+      PAY_MOCK_ENABLED: ${PAY_MOCK_ENABLED:-true} # 启用 Mock 支付（正式收费后改为 "false"）
       MYSQL_HOST: mysql               # 数据库主机名 = docker-compose 服务名
       REDIS_HOST: redis               # Redis 主机名 = docker-compose 服务名
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       AGNES_ENDPOINT: ${AGNES_ENDPOINT:-https://apihub.agnes-ai.com/v1/chat/completions}
-      AGNES_API_KEY: ${AGNES_API_KEY}
+      AGNES_API_KEY: ${AGNES_API_KEY:-}
       AGNES_MODEL_ID: ${AGNES_MODEL_ID:-agnes-2.0-flash}
       DIFY_ENDPOINT: ${DIFY_ENDPOINT:-https://api.dify.ai/v1}
-      DIFY_API_KEY: ${DIFY_API_KEY}
-      DIFY_AUDIO_CLONE_API_KEY: ${DIFY_AUDIO_CLONE_API_KEY}
+      DIFY_VIDEO_PARSE_API_KEY: ${DIFY_VIDEO_PARSE_API_KEY:-}
+      DIFY_AVATAR_API_KEY: ${DIFY_AVATAR_API_KEY:-}
+      DIFY_AVATAR_WORKFLOW_NAME: ${DIFY_AVATAR_WORKFLOW_NAME:-shuziren_video}
+      DIFY_AUDIO_CLONE_API_KEY: ${DIFY_AUDIO_CLONE_API_KEY:-}
       DIFY_WORKFLOW_NAME: ${DIFY_WORKFLOW_NAME:-video-to-text}
       DIFY_AUDIO_CLONE_WORKFLOW_NAME: ${DIFY_AUDIO_CLONE_WORKFLOW_NAME:-audio_clone}
-      VEO_ENDPOINT: ${VEO_ENDPOINT:-https://openclawroot.com}
-      VEO_API_KEY: ${VEO_API_KEY}
-      VEO_MODEL_ID: ${VEO_MODEL_ID:-veo3.1-1080p-portrait}
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      ALL_PROXY: ""
+      all_proxy: ""
+      NO_PROXY: "localhost,127.0.0.1,mysql,redis,backend-api,backend-worker,frontend,nginx"
+      no_proxy: "localhost,127.0.0.1,mysql,redis,backend-api,backend-worker,frontend,nginx"
     env_file:
       - .env                          # 从 .env 文件读取所有环境变量
     volumes:
@@ -129,23 +138,30 @@ services:
       #   - 任务队列通过 Redis List/ZSet 实现
       #   - 任务状态持久化在 MySQL
       #   - 需要读取内容草稿、更新发布状态
-      PAY_MOCK_ENABLED: "true"
+      PAY_MOCK_ENABLED: ${PAY_MOCK_ENABLED:-true}
       MYSQL_HOST: mysql
       REDIS_HOST: redis
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       AGNES_ENDPOINT: ${AGNES_ENDPOINT:-https://apihub.agnes-ai.com/v1/chat/completions}
-      AGNES_API_KEY: ${AGNES_API_KEY}
+      AGNES_API_KEY: ${AGNES_API_KEY:-}
       AGNES_MODEL_ID: ${AGNES_MODEL_ID:-agnes-2.0-flash}
       DIFY_ENDPOINT: ${DIFY_ENDPOINT:-https://api.dify.ai/v1}
-      DIFY_API_KEY: ${DIFY_API_KEY}
-      DIFY_AUDIO_CLONE_API_KEY: ${DIFY_AUDIO_CLONE_API_KEY}
+      DIFY_VIDEO_PARSE_API_KEY: ${DIFY_VIDEO_PARSE_API_KEY:-}
+      DIFY_AVATAR_API_KEY: ${DIFY_AVATAR_API_KEY:-}
+      DIFY_AVATAR_WORKFLOW_NAME: ${DIFY_AVATAR_WORKFLOW_NAME:-shuziren_video}
+      DIFY_AUDIO_CLONE_API_KEY: ${DIFY_AUDIO_CLONE_API_KEY:-}
       DIFY_WORKFLOW_NAME: ${DIFY_WORKFLOW_NAME:-video-to-text}
       DIFY_AUDIO_CLONE_WORKFLOW_NAME: ${DIFY_AUDIO_CLONE_WORKFLOW_NAME:-audio_clone}
-      VEO_ENDPOINT: ${VEO_ENDPOINT:-https://openclawroot.com}
-      VEO_API_KEY: ${VEO_API_KEY}
-      VEO_MODEL_ID: ${VEO_MODEL_ID:-veo3.1-1080p-portrait}
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      ALL_PROXY: ""
+      all_proxy: ""
+      NO_PROXY: "localhost,127.0.0.1,mysql,redis,backend-api,backend-worker,frontend,nginx"
+      no_proxy: "localhost,127.0.0.1,mysql,redis,backend-api,backend-worker,frontend,nginx"
     env_file:
       - .env
     volumes:

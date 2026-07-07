@@ -46,11 +46,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/task-center/TaskCenter.vue'),
       },
       {
-        path: 'publish-accounts',
-        name: 'PublishAccounts',
-        component: () => import('@/views/publish-accounts/AccountsPage.vue'),
-      },
-      {
         path: 'membership/plans',
         name: 'MembershipPlans',
         component: () => import('@/views/membership/PlansPage.vue'),
@@ -65,6 +60,18 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/users',
         name: 'AdminUsers',
         component: () => import('@/views/admin/UsersPage.vue'),
+        meta: { requiresAdmin: true },
+      },
+      {
+        path: 'admin/materials',
+        name: 'AdminMaterials',
+        component: () => import('@/views/admin/MaterialsAdminPage.vue'),
+        meta: { requiresAdmin: true },
+      },
+      {
+        path: 'admin/tasks',
+        name: 'AdminTasks',
+        component: () => import('@/views/admin/TasksAdminPage.vue'),
         meta: { requiresAdmin: true },
       },
       {

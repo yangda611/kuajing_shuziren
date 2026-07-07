@@ -11,5 +11,6 @@ import java.util.Optional;
 public interface AvatarProfileRepository {
     Optional<AvatarProfile> findById(Long id);
     List<AvatarProfile> findByUserId(Long userId);
+    List<AvatarProfile> findVisible(Long userId);
     AvatarProfile save(AvatarProfile profile);
 }

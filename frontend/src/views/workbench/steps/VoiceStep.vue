@@ -6,6 +6,7 @@ import { contentApi } from '@/api/content'
 import { materialApi } from '@/api/material'
 import { voiceApi } from '@/api/voice'
 import type { ContentDraftVO, MaterialVO, VoiceClipVO, VoiceProfileVO } from '@/types/api'
+import { asArray } from '@/utils/apiShape'
 
 const props = defineProps<{
   contentDraftId: number
@@ -148,7 +149,7 @@ async function loadProfiles() {
   loadingProfiles.value = true
   try {
     const res = await voiceApi.getProfiles()
-    profiles.value = res.data.data
+    profiles.value = asArray<VoiceProfileVO>(res.data.data)
     if (!selectedProfileId.value && profiles.value.length > 0) {
       selectedProfileId.value = profiles.value[0].id
     }
@@ -163,7 +164,7 @@ async function loadMaterials() {
   loadingMaterials.value = true
   try {
     const res = await materialApi.list('AUDIO')
-    audioMaterials.value = res.data.data
+    audioMaterials.value = asArray<MaterialVO>(res.data.data)
     if (!selectedAudioMaterialId.value && audioMaterials.value.length > 0) {
       selectedAudioMaterialId.value = audioMaterials.value[0].id
     }
@@ -284,7 +285,7 @@ function sleep(ms: number) {
 async function waitForVoiceClip(clipId: number) {
   for (let i = 0; i < MAX_POLL_ATTEMPTS; i += 1) {
     const res = await voiceApi.getClipsByTraceId(props.traceId)
-    const current = res.data.data.find((item) => item.id === clipId)
+    const current = asArray<VoiceClipVO>(res.data.data).find((item) => item.id === clipId)
     if (current) {
       clip.value = current
       if (current.status === 'SUCCESS' || current.status === 'FAILED') {
@@ -294,7 +295,7 @@ async function waitForVoiceClip(clipId: number) {
     await sleep(POLL_INTERVAL_MS)
   }
   const latest = await voiceApi.getClipsByTraceId(props.traceId)
-  return latest.data.data.find((item) => item.id === clipId) ?? clip.value!
+  return asArray<VoiceClipVO>(latest.data.data).find((item) => item.id === clipId) ?? clip.value!
 }
 
 function handleNext() {
@@ -402,9 +403,11 @@ onMounted(async () => {
     <el-dialog
       v-model="materialDialogVisible"
       title="音频素材与音色克隆"
-      width="760px"
+      width="min(860px, calc(100vw - 32px))"
+      top="3vh"
       class="material-dialog"
-      :teleported="false"
+      append-to-body
+      destroy-on-close
     >
       <div class="dialog-grid">
         <section class="dialog-panel">
@@ -600,6 +603,11 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
   gap: 14px;
+}
+
+:global(.material-dialog .el-dialog__body) {
+  max-height: calc(90vh - 128px);
+  overflow: auto;
 }
 
 .dialog-panel {

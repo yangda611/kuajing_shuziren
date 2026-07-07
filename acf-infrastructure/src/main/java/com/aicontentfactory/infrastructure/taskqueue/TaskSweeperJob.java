@@ -34,7 +34,7 @@ public class TaskSweeperJob {
      * 1. PENDING 超过 5 分钟 → 重新 LPUSH 到 Redis
      * 2. RUNNING 无心跳超过 2 分钟 → 重新 LPUSH 到 Redis（视为 Worker 已死亡）
      */
-    @Scheduled(fixedDelay = 60000)
+    @Scheduled(initialDelay = 30000, fixedDelay = 60000)
     public void sweep() {
         try {
             // 1. PENDING 超过 5 分钟
@@ -55,8 +55,8 @@ public class TaskSweeperJob {
                 }
             }
 
-            // 2. RUNNING 但 updateTime 超过 2 分钟未更新（心跳丢失）
-            LocalDateTime runningThreshold = LocalDateTime.now().minusMinutes(2);
+            // 2. RUNNING 但 updateTime 长时间未更新（心跳丢失）。数字人视频工作流常超过 2 分钟，避免误恢复仍在执行的长任务。
+            LocalDateTime runningThreshold = LocalDateTime.now().minusMinutes(15);
             List<TaskJobDO> staleRunning = taskJobMapper.selectList(
                     new LambdaQueryWrapper<TaskJobDO>()
                             .eq(TaskJobDO::getStatus, "RUNNING")

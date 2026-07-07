@@ -6,6 +6,7 @@ import com.aicontentfactory.domain.content.service.TextGenerationProvider;
 import com.aicontentfactory.domain.content.util.LanguageDetector;
 import com.aicontentfactory.domain.material.model.Material;
 import com.aicontentfactory.domain.material.repository.MaterialRepository;
+import com.aicontentfactory.domain.material.service.MediaStorageService;
 import com.aicontentfactory.domain.taskqueue.model.TaskJob;
 import com.aicontentfactory.domain.taskqueue.service.TaskHandler;
 import com.aicontentfactory.domain.voice.model.VoiceClip;
@@ -34,6 +35,7 @@ public class VoiceGenTaskHandler implements TaskHandler {
     private final TextGenerationProvider textGenerationProvider;
     private final VoiceClipRepository voiceClipRepository;
     private final MaterialRepository materialRepository;
+    private final MediaStorageService mediaStorageService;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -116,7 +118,7 @@ public class VoiceGenTaskHandler implements TaskHandler {
             if (!"AUDIO".equalsIgnoreCase(material.getType())) {
                 throw new RuntimeException("Voice profile source material is not audio: " + profile.getSourceMaterialId());
             }
-            return material.getUrl();
+            return mediaStorageService.temporaryUrl(material.getStorageKey(), material.getUrl());
         }
         if (profile.getProviderVoiceId() != null && !profile.getProviderVoiceId().isBlank()) {
             return profile.getProviderVoiceId();

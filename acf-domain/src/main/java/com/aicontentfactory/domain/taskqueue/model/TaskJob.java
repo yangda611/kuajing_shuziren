@@ -40,10 +40,13 @@ public class TaskJob {
     private String taskType;
     /** 业务对象 ID（如 contentDraft.id），关联具体业务实体 */
     private String bizId;
+    private Long userId;
     /** 全链路追踪 ID，贯穿整个流水线 */
     private String traceId;
     /** 任务负载 JSON（任务执行所需参数，结构由 taskType 决定） */
     private String payloadJson;
+    private String resultJson;
+    private String errorMessage;
     /**
      * 任务状态：
      *   PENDING  - 待处理（刚入队）
@@ -75,6 +78,8 @@ public class TaskJob {
      * 初始值 0，每次状态变更 +1。
      */
     private Integer version;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
 
     /**
      * 创建一个新任务（静态工厂方法）。
@@ -104,6 +109,12 @@ public class TaskJob {
                 .maxRetry(3)
                 .version(0)
                 .build();
+    }
+
+    public static TaskJob createForUser(String taskType, String bizId, String traceId, String payloadJson, Long userId) {
+        TaskJob job = create(taskType, bizId, traceId, payloadJson);
+        job.setUserId(userId);
+        return job;
     }
 
     /**

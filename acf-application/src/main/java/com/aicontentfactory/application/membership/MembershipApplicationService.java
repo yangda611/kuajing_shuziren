@@ -11,6 +11,8 @@ import com.aicontentfactory.domain.membership.repository.MembershipRepository;
 import com.aicontentfactory.domain.membership.repository.PromotionRuleRepository;
 import com.aicontentfactory.domain.membership.service.PayRequest;
 import com.aicontentfactory.domain.membership.service.PaymentProvider;
+import com.aicontentfactory.domain.material.model.MaterialQuota;
+import com.aicontentfactory.domain.material.repository.MaterialQuotaRepository;
 import com.aicontentfactory.infrastructure.config.MembershipProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +52,7 @@ public class MembershipApplicationService {
     private final MembershipOrderRepository membershipOrderRepository;
     /** 营销活动仓储（持久化在 DB，支持运行时启用/停用） */
     private final PromotionRuleRepository promotionRuleRepository;
+    private final MaterialQuotaRepository materialQuotaRepository;
     /** 支付提供方（Mock / Wechat / Alipay） */
     private final PaymentProvider paymentProvider;
 
@@ -227,6 +230,8 @@ public class MembershipApplicationService {
         int totalMonths = paidMonths + giftMonths;
         membership.extend(totalMonths);
         membershipRepository.save(membership);
+        materialQuotaRepository.findByUserId(userId)
+                .orElseGet(() -> materialQuotaRepository.save(MaterialQuota.defaultsFor(userId)));
         log.info("会员开通成功: userId={}, totalMonths={}, expireTime={}",
                 userId, totalMonths, membership.getExpireTime());
     }

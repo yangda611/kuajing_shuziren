@@ -15,8 +15,11 @@ public class TaskJobDO {
     private Long id;
     private String taskType;
     private String bizId;
+    private Long userId;
     private String traceId;
     private String payloadJson;
+    private String resultJson;
+    private String errorMessage;
     private String status;
     private Integer priority;
     private Integer retryCount;

@@ -62,6 +62,15 @@ pay:
   mock:
     enabled: true
 
+media:
+  storage:
+    provider: local
+
+local:
+  storage:
+    base-path: ${java.io.tmpdir}/acf-test-media
+    url-prefix: /media
+
 # ===========================================================================
 # AI 服务商配置（测试环境 — 全部 Mock）
 # ===========================================================================

@@ -3,7 +3,8 @@ import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminApi } from '@/api/admin'
 import { useAuthStore } from '@/store/auth'
-import type { UserWithMembershipVO } from '@/types/api'
+import type { TaskJobVO, UserWithMembershipVO } from '@/types/api'
+import { unwrapPage } from '@/utils/apiShape'
 
 const authStore = useAuthStore()
 
@@ -11,8 +12,14 @@ const users = ref<UserWithMembershipVO[]>([])
 const total = ref(0)
 const loading = ref(false)
 const dialogVisible = ref(false)
+const quotaDialogVisible = ref(false)
 const adjustingUserId = ref<number | null>(null)
+const quotaUserId = ref<number | null>(null)
 const roleChangingId = ref<number | null>(null)
+const taskDrawerVisible = ref(false)
+const taskLoading = ref(false)
+const taskUser = ref<UserWithMembershipVO | null>(null)
+const userTasks = ref<TaskJobVO[]>([])
 
 const form = reactive({
   page: 1,
@@ -24,13 +31,18 @@ const adjustForm = reactive({
   totalMonths: 12,
 })
 
+const quotaForm = reactive({
+  avatarVideoLimit: 1,
+  audioLimit: 3,
+})
+
 fetchUsers()
 
 async function fetchUsers() {
   loading.value = true
   try {
     const res = await adminApi.getUsers(form.page, form.size, form.phone || undefined)
-    const page = res.data
+    const page = unwrapPage<UserWithMembershipVO>(res.data)
     users.value = page.data
     total.value = page.total
   } catch (e: unknown) {
@@ -57,6 +69,13 @@ function openAdjustDialog(userId: number) {
   dialogVisible.value = true
 }
 
+function openQuotaDialog(row: UserWithMembershipVO) {
+  quotaUserId.value = row.id
+  quotaForm.avatarVideoLimit = row.avatarVideoLimit ?? 0
+  quotaForm.audioLimit = row.audioLimit ?? 0
+  quotaDialogVisible.value = true
+}
+
 async function handleAdjust() {
   if (!adjustingUserId.value) return
   try {
@@ -67,6 +86,52 @@ async function handleAdjust() {
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : '分配失败'
     ElMessage.error(msg)
+  }
+}
+
+async function handleQuotaAdjust() {
+  if (!quotaUserId.value) return
+  try {
+    await adminApi.adjustMaterialQuota(quotaUserId.value, quotaForm.avatarVideoLimit, quotaForm.audioLimit)
+    ElMessage.success('素材额度已更新')
+    quotaDialogVisible.value = false
+    await fetchUsers()
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : '额度更新失败'
+    ElMessage.error(msg)
+  }
+}
+
+function taskTypeLabel(type: string) {
+  const map: Record<string, string> = {
+    CONTENT_REWRITE: '文案生成',
+    LEGAL_REVIEW: '合规审核',
+    VOICE_GEN: '配音生成',
+    AVATAR_GEN: '数字人合成',
+    COMPOSE: '成片合成',
+    PUBLISH: '一键发布',
+  }
+  return map[type] || type
+}
+
+function taskStatusType(status: string) {
+  if (status === 'SUCCESS') return 'success'
+  if (status === 'FAILED' || status === 'DEAD') return 'danger'
+  if (status === 'RUNNING' || status === 'RETRYING') return 'warning'
+  return 'info'
+}
+
+async function openTaskDrawer(row: UserWithMembershipVO) {
+  taskUser.value = row
+  taskDrawerVisible.value = true
+  taskLoading.value = true
+  try {
+    const res = await adminApi.getUserTasks(row.id, { page: 1, size: 50 })
+    userTasks.value = unwrapPage<TaskJobVO>(res.data).data
+  } catch (e: unknown) {
+    ElMessage.error(e instanceof Error ? e.message : '任务记录加载失败')
+  } finally {
+    taskLoading.value = false
   }
 }
 
@@ -160,11 +225,22 @@ async function changeRole(row: UserWithMembershipVO, role: 'USER' | 'ADMIN') {
             {{ row.membershipExpireTime || '-' }}
           </template>
         </el-table-column>
+        <el-table-column label="素材额度" min-width="170">
+          <template #default="{ row }">
+            数字人 {{ row.avatarVideosUsed || 0 }}/{{ row.avatarVideoLimit || 0 }} · 音频 {{ row.audiosUsed || 0 }}/{{ row.audioLimit || 0 }}
+          </template>
+        </el-table-column>
         <el-table-column label="操作" min-width="260" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <el-button size="small" type="warning" @click="openAdjustDialog(row.id)">
                 分配套餐
+              </el-button>
+              <el-button size="small" type="primary" plain @click="openQuotaDialog(row)">
+                素材额度
+              </el-button>
+              <el-button size="small" plain @click="openTaskDrawer(row)">
+                历史任务
               </el-button>
               <template v-if="authStore.isSuperAdmin">
                 <el-button
@@ -212,6 +288,37 @@ async function changeRole(row: UserWithMembershipVO, role: 'USER' | 'ADMIN') {
         <el-button type="primary" @click="handleAdjust">确定</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="quotaDialogVisible" title="素材额度" width="420px">
+      <el-form :model="quotaForm" label-width="130px">
+        <el-form-item label="数字人视频额度">
+          <el-input-number v-model="quotaForm.avatarVideoLimit" :min="0" :max="999" />
+        </el-form-item>
+        <el-form-item label="音频额度">
+          <el-input-number v-model="quotaForm.audioLimit" :min="0" :max="999" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="quotaDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleQuotaAdjust">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-drawer v-model="taskDrawerVisible" :title="taskUser ? `${taskUser.phone} 的历史任务` : '历史任务'" size="620px">
+      <el-table v-loading="taskLoading" :data="userTasks" stripe border row-key="id">
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column label="类型" width="130">
+          <template #default="{ row }">{{ taskTypeLabel(row.taskType) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="taskStatusType(row.status)" size="small">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="traceId" label="Trace ID" min-width="190" show-overflow-tooltip />
+        <el-table-column prop="updateTime" label="更新时间" min-width="170" />
+      </el-table>
+    </el-drawer>
   </div>
 </template>
 

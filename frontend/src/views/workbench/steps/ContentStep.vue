@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted } from 'vue'
+import { computed, ref, reactive, onMounted, nextTick } from 'vue'
 import { contentApi } from '@/api/content'
+import { taskApi } from '@/api/task'
 import type { ParseContentParams } from '@/api/content'
 import type { ContentDraftVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
@@ -16,6 +17,9 @@ const draft = ref<ContentDraftVO | null>(null)
 const selectedPlatform = ref<'DOUYIN' | 'KUAISHOU' | 'WECHAT' | 'XIAOHONGSHU'>('DOUYIN')
 const reviewText = ref('')
 const activeStage = ref<0 | 1 | 2>(0)
+
+const REWRITE_POLL_INTERVAL_MS = 2000
+const REWRITE_MAX_POLL_ATTEMPTS = 90
 
 const form = reactive<ParseContentParams>({
   sourceType: 'PARSE_VIDEO',
@@ -49,6 +53,32 @@ function platformLabel(value?: string) {
   return value ? (platformLabelMap[value] || value) : platformLabelMap[selectedPlatform.value]
 }
 
+function rewriteErrorMessage(error?: string) {
+  if (!error) return '文案优化任务执行失败'
+  if (error.includes('Agnes text generation provider config is missing')) {
+    return '文案优化服务配置缺失：请配置 AGNES_API_KEY 后重试'
+  }
+  if (error.includes('Agnes AI service temporarily unavailable')) {
+    return '文案优化服务暂时不可用，请稍后重试'
+  }
+  return error
+}
+
+async function assertRewriteTaskHealthy(traceId: string, draftId: number) {
+  const res = await taskApi.getTrace(traceId)
+  const rewriteTask = [...(res.data.data || [])]
+    .filter((task) => task.taskType === 'CONTENT_REWRITE' && String(task.bizId) === String(draftId))
+    .sort((a, b) => b.id - a.id)[0]
+
+  if (!rewriteTask) return
+  if (rewriteTask.status === 'DEAD') {
+    throw new Error(rewriteErrorMessage(rewriteTask.errorMessage))
+  }
+  if (rewriteTask.errorMessage && ['FAILED', 'RETRYING'].includes(rewriteTask.status)) {
+    throw new Error(rewriteErrorMessage(rewriteTask.errorMessage))
+  }
+}
+
 function syncReviewText(next: ContentDraftVO | null) {
   reviewText.value = next?.rewrittenText || next?.rawText || ''
 }
@@ -68,13 +98,15 @@ function setStage(stage: number) {
 }
 
 function nextTickAnimation() {
-  requestAnimationFrame(() => {
+  nextTick(() => requestAnimationFrame(() => {
+    const panel = document.querySelector<HTMLElement>('.stage-panel.is-current')
+    if (!panel) return
     gsap.fromTo(
-      '.stage-panel.is-current',
+      panel,
       { opacity: 0, y: 14 },
       { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out', clearProps: 'transform,opacity' },
     )
-  })
+  }))
 }
 
 async function handleGenerate() {
@@ -117,11 +149,12 @@ async function handleOptimize() {
   nextTickAnimation()
   try {
     await contentApi.rewrite(draft.value.id, { platform: selectedPlatform.value })
+    ElMessage.info('AI 正在优化文案，通常需要 1-3 分钟')
     ElMessage.success('已提交优化')
 
     let retries = 0
-    while (retries < 30) {
-      await new Promise((r) => setTimeout(r, 1800))
+    while (retries < REWRITE_MAX_POLL_ATTEMPTS) {
+      await new Promise((r) => setTimeout(r, REWRITE_POLL_INTERVAL_MS))
       const res = await contentApi.getByTraceId(draft.value.traceId)
       const updated = res.data.data
       if (updated.rewrittenText) {
@@ -132,9 +165,10 @@ async function handleOptimize() {
         ElMessage.success('优化完成')
         return
       }
+      await assertRewriteTaskHealthy(draft.value.traceId, draft.value.id)
       retries++
     }
-    ElMessage.warning('优化超时，请稍后刷新查看')
+    ElMessage.warning('优化仍在后台处理中，请稍后刷新或到任务中心查看')
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : '优化失败'
     ElMessage.error(msg)

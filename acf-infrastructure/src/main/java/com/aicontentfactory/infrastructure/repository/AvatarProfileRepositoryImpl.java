@@ -33,6 +33,17 @@ public class AvatarProfileRepositoryImpl implements AvatarProfileRepository {
     }
 
     @Override
+    public List<AvatarProfile> findVisible(Long userId) {
+        List<AvatarProfileDO> dos = avatarProfileMapper.selectList(
+                new LambdaQueryWrapper<AvatarProfileDO>()
+                        .in(AvatarProfileDO::getUserId, 0L, userId)
+                        .eq(AvatarProfileDO::getStatus, "READY")
+                        .orderByAsc(AvatarProfileDO::getUserId)
+                        .orderByDesc(AvatarProfileDO::getCreateTime));
+        return dos.stream().map(this::toDomain).collect(Collectors.toList());
+    }
+
+    @Override
     public AvatarProfile save(AvatarProfile profile) {
         AvatarProfileDO profileDO = toDO(profile);
         if (profile.getId() == null) {

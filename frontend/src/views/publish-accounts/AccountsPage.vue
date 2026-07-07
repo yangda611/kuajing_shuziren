@@ -4,6 +4,7 @@ import { publishApi } from '@/api/publish'
 import type { PublishAccountVO } from '@/types/api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { gsap } from 'gsap'
+import { asArray } from '@/utils/apiShape'
 
 const accounts = ref<PublishAccountVO[]>([])
 const loading = ref(false)
@@ -38,7 +39,7 @@ async function fetchAccounts() {
   loading.value = true
   try {
     const res = await publishApi.getAccounts()
-    accounts.value = res.data.data
+    accounts.value = asArray<PublishAccountVO>(res.data.data)
   } catch {
     ElMessage.warning('加载账号失败')
   } finally {

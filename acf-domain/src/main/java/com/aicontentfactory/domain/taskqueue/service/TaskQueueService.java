@@ -1,6 +1,9 @@
 package com.aicontentfactory.domain.taskqueue.service;
 
+import com.aicontentfactory.common.result.PageResult;
 import com.aicontentfactory.domain.taskqueue.model.TaskJob;
+
+import java.util.List;
 
 /**
  * 任务队列领域服务接口。
@@ -27,4 +30,8 @@ public interface TaskQueueService {
      * 否则标记为 DEAD。
      */
     void markFailed(Long jobId, String errorMessage);
+
+    List<TaskJob> findByTraceId(String traceId);
+
+    PageResult<TaskJob> findTasks(Long userId, String taskType, String status, int page, int size);
 }

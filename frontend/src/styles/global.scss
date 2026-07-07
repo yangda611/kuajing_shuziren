@@ -144,10 +144,44 @@ html, body, #app {
 }
 
 .el-table {
+  --el-table-bg-color: var(--bg-surface);
+  --el-table-tr-bg-color: rgba(26, 29, 40, 0.92);
+  --el-table-header-bg-color: var(--bg-secondary);
+  --el-table-row-hover-bg-color: var(--bg-hover);
+  --el-table-current-row-bg-color: var(--bg-active);
+  --el-table-expanded-cell-bg-color: var(--bg-surface);
+  --el-table-header-text-color: var(--text-secondary);
+  --el-table-text-color: var(--text-primary);
+  --el-table-border-color: var(--border-default);
+  --el-table-border: 1px solid var(--border-default);
+
   background: var(--bg-surface) !important;
   color: var(--text-primary) !important;
+  border-color: var(--border-default) !important;
+
+  .el-table__inner-wrapper,
+  .el-table__header-wrapper,
+  .el-table__body-wrapper,
+  .el-table__footer-wrapper,
+  .el-scrollbar,
+  .el-scrollbar__wrap,
+  .el-scrollbar__view {
+    background: var(--bg-surface) !important;
+  }
+
+  .el-table__header,
+  .el-table__body,
+  .el-table__footer {
+    background: var(--bg-surface) !important;
+    color: var(--text-primary) !important;
+  }
 
   &::before {
+    background: var(--border-default) !important;
+  }
+
+  &::after,
+  .el-table__inner-wrapper::before {
     background: var(--border-default) !important;
   }
 
@@ -158,18 +192,78 @@ html, body, #app {
     border-bottom: 1px solid var(--border-default) !important;
   }
 
+  tr,
+  .el-table__row {
+    background: rgba(26, 29, 40, 0.92) !important;
+    color: var(--text-primary) !important;
+  }
+
   td.el-table__cell {
-    background: transparent !important;
+    background: rgba(26, 29, 40, 0.92) !important;
     color: var(--text-primary) !important;
     border-bottom: 1px solid rgba(42, 45, 58, 0.6) !important;
+  }
+
+  .el-table__cell,
+  .cell {
+    color: inherit !important;
+  }
+
+  &.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell,
+  &.el-table--striped .el-table__body tr.el-table__row--striped.current-row td.el-table__cell {
+    background: rgba(20, 23, 32, 0.96) !important;
   }
 
   tr:hover td.el-table__cell {
     background: var(--bg-hover) !important;
   }
 
+  tr.current-row > td.el-table__cell {
+    background: var(--bg-active) !important;
+  }
+
+  .el-table__fixed,
+  .el-table__fixed-right,
+  .el-table__fixed-header-wrapper,
+  .el-table__fixed-body-wrapper,
+  .el-table-fixed-column--left,
+  .el-table-fixed-column--right {
+    background: var(--bg-surface) !important;
+    color: var(--text-primary) !important;
+  }
+
+  .el-table-fixed-column--left,
+  .el-table-fixed-column--right {
+    background: rgba(26, 29, 40, 0.98) !important;
+  }
+
   .el-table__empty-block {
-    background: transparent !important;
+    background: var(--bg-surface) !important;
+    color: var(--text-secondary) !important;
+  }
+
+  .el-table__empty-text {
+    color: var(--text-secondary) !important;
+  }
+}
+
+.el-drawer {
+  --el-drawer-bg-color: var(--bg-surface);
+
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border-left: 1px solid var(--border-default) !important;
+
+  .el-drawer__header {
+    color: var(--text-primary) !important;
+    border-bottom: 1px solid var(--border-default) !important;
+    margin-bottom: 0 !important;
+    padding-bottom: 16px !important;
+  }
+
+  .el-drawer__body {
+    background: var(--bg-surface) !important;
+    color: var(--text-primary) !important;
   }
 }
 

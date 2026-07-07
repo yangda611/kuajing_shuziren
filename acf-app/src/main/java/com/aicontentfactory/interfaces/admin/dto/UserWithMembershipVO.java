@@ -19,6 +19,10 @@ public class UserWithMembershipVO {
     private LocalDateTime membershipExpireTime;
     private Integer membershipStatus;
     private boolean membershipActive;
+    private Integer avatarVideoLimit;
+    private Integer audioLimit;
+    private Long avatarVideosUsed;
+    private Long audiosUsed;
 
     public static UserWithMembershipVO from(User user, Membership membership) {
         UserWithMembershipVO vo = new UserWithMembershipVO();

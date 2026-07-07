@@ -12,6 +12,10 @@
 # =============================================================================
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 120MB
+      max-request-size: 120MB
   datasource:
     # JDBC URL
     # MYSQL_HOST 环境变量指定数据库主机名（Docker 网络中为 mysql）
@@ -82,15 +86,15 @@ ai:
     providers:
       dify:
         model-id: ${DIFY_AUDIO_CLONE_WORKFLOW_NAME:audio_clone}
-        api-key: ${DIFY_AUDIO_CLONE_API_KEY:${DIFY_API_KEY}}
+        api-key: ${DIFY_AUDIO_CLONE_API_KEY:}
         endpoint: ${DIFY_ENDPOINT:https://api.dify.ai/v1}
   avatar-generation:
-    default-provider: veo
+    default-provider: dify
     providers:
-      veo:
-        model-id: ${VEO_MODEL_ID:veo3.1-1080p-portrait}
-        api-key: ${VEO_API_KEY:}
-        endpoint: ${VEO_ENDPOINT:https://openclawroot.com}
+      dify:
+        model-id: ${DIFY_AVATAR_WORKFLOW_NAME:shuziren_video}
+        api-key: ${DIFY_AVATAR_API_KEY:}
+        endpoint: ${DIFY_ENDPOINT:https://api.dify.ai/v1}
   legal-review:
     default-provider: agnes
     providers:
@@ -103,7 +107,7 @@ ai:
     providers:
       dify:
         model-id: ${DIFY_WORKFLOW_NAME:video-to-text}
-        api-key: ${DIFY_API_KEY:}
+        api-key: ${DIFY_VIDEO_PARSE_API_KEY:}
         endpoint: ${DIFY_ENDPOINT:https://api.dify.ai/v1}
 
 # ===========================================================================
@@ -147,3 +151,16 @@ local:
   storage:
     base-path: /data/media
     url-prefix: /media
+
+media:
+  storage:
+    provider: ${MEDIA_STORAGE_PROVIDER:r2}
+
+r2:
+  storage:
+    endpoint: ${R2_ENDPOINT}
+    public-base-url: ${R2_PUBLIC_BASE_URL:}
+    bucket: ${R2_BUCKET:ip-agent}
+    access-key-id: ${R2_ACCESS_KEY_ID}
+    secret-access-key: ${R2_SECRET_ACCESS_KEY}
+    presign-minutes: ${R2_PRESIGN_MINUTES:60}

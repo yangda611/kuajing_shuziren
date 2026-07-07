@@ -7,6 +7,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +34,9 @@ public class TaskWorker {
     private final TaskQueueServiceImpl taskQueueService;
     private final List<TaskHandler> handlers;
 
+    @Value("${APP_ROLE:worker}")
+    private String appRole;
+
     private final ExecutorService executor = Executors.newFixedThreadPool(
             Runtime.getRuntime().availableProcessors() * 2,
             r -> {
@@ -49,6 +53,11 @@ public class TaskWorker {
 
     @PostConstruct
     public void init() {
+        if (!"worker".equalsIgnoreCase(appRole)) {
+            log.info("TaskWorker skipped because APP_ROLE={}", appRole);
+            return;
+        }
+
         // Build map keyed by taskType, using supports() matching
         Map<String, TaskHandler> map = new ConcurrentHashMap<>();
         for (TaskHandler handler : handlers) {

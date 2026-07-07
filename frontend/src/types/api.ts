@@ -35,11 +35,31 @@ export interface UserVO {
 export interface MaterialVO {
   id: number
   userId: number
+  ownerUserId: number
   type: string
+  scope: string
+  category: string
+  displayName: string
   url: string
+  storageKey: string
+  bucket: string
+  sizeBytes: number
+  etag: string
+  mimeType: string
+  thumbnailUrl: string
+  status: string
+  sortOrder: number
+  tags: string
   durationSeconds: number
   expireTime: string
   createTime: string
+}
+
+export interface MaterialUsageVO {
+  avatarVideoLimit: number
+  audioLimit: number
+  avatarVideosUsed: number
+  audiosUsed: number
 }
 
 /** 内容草稿 */
@@ -185,8 +205,26 @@ export interface TaskTraceVO {
   taskType: string
   bizId: string
   status: string
+  errorMessage?: string
   retryCount: number
   nextRetryTime: string
+}
+
+export interface TaskJobVO {
+  id: number
+  userId: number
+  taskType: string
+  bizId: string
+  traceId: string
+  payloadJson: string
+  resultJson: string
+  errorMessage: string
+  status: string
+  retryCount: number
+  maxRetry: number
+  nextRetryTime: string
+  createTime: string
+  updateTime: string
 }
 
 /** 管理员-用户含会员信息 */
@@ -202,6 +240,10 @@ export interface UserWithMembershipVO {
   membershipExpireTime: string
   membershipStatus: number
   membershipActive: boolean
+  avatarVideoLimit: number
+  audioLimit: number
+  avatarVideosUsed: number
+  audiosUsed: number
 }
 
 /** 管理员-订单 */

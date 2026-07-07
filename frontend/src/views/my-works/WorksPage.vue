@@ -4,6 +4,7 @@ import { composeApi } from '@/api/compose'
 import type { ComposeWorkVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
 import { gsap } from 'gsap'
+import { asArray } from '@/utils/apiShape'
 
 const works = ref<ComposeWorkVO[]>([])
 const loading = ref(false)
@@ -17,7 +18,7 @@ async function handleSearch() {
   loading.value = true
   try {
     const res = await composeApi.getWorksByTraceId(traceIdInput.value.trim())
-    works.value = res.data.data
+    works.value = asArray<ComposeWorkVO>(res.data.data)
     await new Promise((r) => setTimeout(r, 50))
     gsap.from('.work-card', {
       y: 20,

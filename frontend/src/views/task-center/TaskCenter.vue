@@ -1,471 +1,466 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { taskApi } from '@/api/task'
-import type { TaskTraceVO } from '@/types/api'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { gsap } from 'gsap'
+import { taskApi } from '@/api/task'
+import type { TaskJobVO } from '@/types/api'
+import { unwrapPage } from '@/utils/apiShape'
 
-const traceIdInput = ref('')
-const tasks = ref<TaskTraceVO[]>([])
+const tasks = ref<TaskJobVO[]>([])
+const total = ref(0)
 const loading = ref(false)
+const drawerVisible = ref(false)
+const selectedTask = ref<TaskJobVO | null>(null)
+const streamConnected = ref(false)
+let taskStream: EventSource | null = null
 
-async function handleRefresh() {
-  if (!traceIdInput.value.trim()) {
-    ElMessage.warning('请输入Trace ID')
-    return
+const filters = reactive({
+  page: 1,
+  size: 12,
+  taskType: '',
+  status: '',
+  traceId: '',
+})
+
+const hasActiveFilters = computed(() => Boolean(filters.taskType || filters.status || filters.traceId))
+
+function taskTypeLabel(type: string) {
+  const map: Record<string, string> = {
+    CONTENT_REWRITE: '文案生成',
+    LEGAL_REVIEW: '合规审核',
+    VOICE_GEN: '配音生成',
+    AVATAR_GEN: '数字人合成',
+    COMPOSE: '成片合成',
+    PUBLISH: '一键发布',
   }
+  return map[type] || type
+}
+
+function statusText(status: string) {
+  const map: Record<string, string> = {
+    PENDING: '排队中',
+    RUNNING: '生成中',
+    SUCCESS: '已完成',
+    FAILED: '失败',
+    RETRYING: '重试中',
+    DEAD: '已终止',
+  }
+  return map[status] || status
+}
+
+function statusTag(status: string) {
+  if (status === 'SUCCESS') return 'success'
+  if (status === 'FAILED' || status === 'DEAD') return 'danger'
+  if (status === 'RUNNING' || status === 'RETRYING') return 'warning'
+  return 'info'
+}
+
+function formatTime(value?: string) {
+  return value ? new Date(value).toLocaleString('zh-CN') : '-'
+}
+
+function parseJson(value?: string): Record<string, unknown> {
+  if (!value) return {}
+  try {
+    const parsed = JSON.parse(value)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function pickVideoUrl(task: TaskJobVO | null) {
+  if (!task) return ''
+  const result = parseJson(task.resultJson)
+  const payload = parseJson(task.payloadJson)
+  const candidates = [
+    result.videoUrl,
+    result.video_url,
+    result.url,
+    result.output,
+    payload.videoUrl,
+    payload.video_url,
+  ]
+  return candidates.find((item) => typeof item === 'string' && item) as string || ''
+}
+
+function applyTaskPage(value: unknown) {
+  let page = unwrapPage<TaskJobVO>(value)
+  if (filters.traceId.trim()) {
+    const keyword = filters.traceId.trim()
+    const filtered = page.data.filter((task) => task.traceId.includes(keyword))
+    page = {
+      ...page,
+      data: filtered,
+      total: filtered.length,
+    }
+  }
+  tasks.value = page.data
+  total.value = page.total
+  if (selectedTask.value) {
+    const latest = page.data.find((task) => task.id === selectedTask.value?.id)
+    if (latest) selectedTask.value = latest
+  }
+}
+
+function closeTaskStream() {
+  if (taskStream) {
+    taskStream.close()
+    taskStream = null
+  }
+  streamConnected.value = false
+}
+
+function openTaskStream() {
+  closeTaskStream()
+  const token = localStorage.getItem('token')
+  if (!token) return
+
+  const params = new URLSearchParams({
+    token,
+    page: String(filters.page),
+    size: String(filters.size),
+  })
+  if (filters.taskType) params.set('taskType', filters.taskType)
+  if (filters.status) params.set('status', filters.status)
+
+  const source = new EventSource(`/api/task/my/stream?${params.toString()}`)
+  taskStream = source
+  source.addEventListener('open', () => {
+    streamConnected.value = true
+  })
+  source.addEventListener('tasks', (event) => {
+    applyTaskPage(JSON.parse((event as MessageEvent<string>).data))
+  })
+  source.addEventListener('error', () => {
+    streamConnected.value = false
+  })
+}
+
+async function loadTasks() {
   loading.value = true
   try {
-    const res = await taskApi.getTrace(traceIdInput.value.trim())
-    tasks.value = res.data.data
-    await new Promise((r) => setTimeout(r, 50))
-    gsap.from('.task-card', {
-      y: 16,
-      opacity: 0,
-      duration: 0.4,
-      stagger: 0.07,
-      ease: 'power2.out',
-      clearProps: 'transform,opacity',
+    const res = await taskApi.getMyTasks({
+      page: filters.page,
+      size: filters.size,
+      taskType: filters.taskType || undefined,
+      status: filters.status || undefined,
     })
+    applyTaskPage(res.data)
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : '查询失败'
-    ElMessage.error(msg)
+    ElMessage.error(e instanceof Error ? e.message : '任务加载失败')
   } finally {
     loading.value = false
   }
 }
 
-function getStatusColor(status: string): string {
-  switch (status) {
-    case 'SUCCESS':                return 'var(--success)'
-    case 'RUNNING': case 'PROCESSING': return 'var(--accent)'
-    case 'FAILED':                 return 'var(--error)'
-    default:                       return 'var(--text-muted)'
-  }
+function handleSearch() {
+  filters.page = 1
+  void loadTasks().then(openTaskStream)
 }
 
-function getStatusBg(status: string): string {
-  switch (status) {
-    case 'SUCCESS':                return 'rgba(0, 200, 150, 0.1)'
-    case 'RUNNING': case 'PROCESSING': return 'rgba(78, 110, 242, 0.1)'
-    case 'FAILED':                 return 'rgba(240, 72, 100, 0.1)'
-    default:                       return 'rgba(144, 149, 165, 0.1)'
-  }
+function resetFilters() {
+  filters.taskType = ''
+  filters.status = ''
+  filters.traceId = ''
+  filters.page = 1
+  void loadTasks().then(openTaskStream)
 }
 
-function getStatusText(status: string): string {
-  switch (status) {
-    case 'SUCCESS':                return '成功'
-    case 'RUNNING': case 'PROCESSING': return '运行中'
-    case 'FAILED':                 return '失败'
-    case 'PENDING':                return '等待中'
-    default:                       return status
-  }
+function openDetail(row: TaskJobVO) {
+  selectedTask.value = row
+  drawerVisible.value = true
 }
 
-function getTaskTypeLabel(taskType: string): string {
-  switch (taskType) {
-    case 'REWRITE':        return '文案改写'
-    case 'LEGAL_REVIEW':   return '法务审核'
-    case 'VOICE_GENERATE': return '配音生成'
-    case 'AVATAR_GENERATE': return '数字人生成'
-    case 'COMPOSE':        return '成片合成'
-    case 'PUBLISH':        return '发布'
-    default:               return taskType
-  }
-}
-
-onMounted(() => {
-  gsap.from('.page-enter', {
-    y: 20,
+onMounted(async () => {
+  await loadTasks()
+  openTaskStream()
+  gsap.from('.task-page .motion-item', {
+    y: 14,
     opacity: 0,
-    duration: 0.5,
-    stagger: 0.1,
+    duration: 0.36,
+    stagger: 0.05,
     ease: 'power2.out',
     clearProps: 'transform,opacity',
   })
+})
+
+onBeforeUnmount(() => {
+  closeTaskStream()
 })
 </script>
 
 <template>
   <div class="page-container task-page">
-    <!-- Header -->
-    <div class="page-header page-enter">
-      <div class="page-header-top">
-        <div>
-          <h1 class="page-title">任务中心</h1>
-          <p class="page-subtitle">流水线执行状态监控</p>
-        </div>
+    <header class="page-header motion-item">
+      <div>
+        <h1 class="page-title">任务中心</h1>
+        <p class="page-subtitle">数字人合成会进入后台队列，完成后可在这里预览和下载结果。</p>
       </div>
-    </div>
+      <div class="header-actions">
+        <span class="stream-state" :class="{ online: streamConnected }">
+          {{ streamConnected ? '实时同步中' : '实时同步断开' }}
+        </span>
+      <el-button :loading="loading" @click="loadTasks">
+        <el-icon><Refresh /></el-icon>
+        刷新
+      </el-button>
+      </div>
+    </header>
 
-    <!-- Search bar -->
-    <div class="search-bar page-enter">
+    <section class="toolbar-panel motion-item">
+      <el-select v-model="filters.taskType" clearable placeholder="任务类型" style="width: 150px" @change="handleSearch">
+        <el-option label="数字人合成" value="AVATAR_GEN" />
+        <el-option label="配音生成" value="VOICE_GEN" />
+        <el-option label="文案生成" value="CONTENT_REWRITE" />
+      </el-select>
+      <el-select v-model="filters.status" clearable placeholder="状态" style="width: 130px" @change="handleSearch">
+        <el-option label="排队中" value="PENDING" />
+        <el-option label="生成中" value="RUNNING" />
+        <el-option label="已完成" value="SUCCESS" />
+        <el-option label="失败" value="FAILED" />
+      </el-select>
       <el-input
-        v-model="traceIdInput"
-        placeholder="输入 Trace ID 查询流水线状态"
+        v-model="filters.traceId"
+        placeholder="Trace ID"
         clearable
-        size="large"
-        class="search-input"
+        class="trace-input"
+        @keyup.enter="handleSearch"
       >
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
-      <el-button type="primary" size="large" :loading="loading" @click="handleRefresh">
-        <el-icon style="margin-right: 6px"><Refresh /></el-icon>
-        查询 / 刷新
-      </el-button>
+      <el-button type="primary" @click="handleSearch">筛选</el-button>
+      <el-button v-if="hasActiveFilters" @click="resetFilters">重置</el-button>
+    </section>
+
+    <section class="table-panel motion-item">
+      <el-table v-loading="loading" :data="tasks" stripe border row-key="id" @row-click="openDetail">
+        <el-table-column prop="id" label="ID" width="90" />
+        <el-table-column label="任务类型" width="140">
+          <template #default="{ row }">{{ taskTypeLabel(row.taskType) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag :type="statusTag(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="traceId" label="Trace ID" min-width="220" show-overflow-tooltip />
+        <el-table-column prop="bizId" label="业务ID" width="120" />
+        <el-table-column label="更新时间" width="180">
+          <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
+        </el-table-column>
+        <el-table-column label="结果" width="150" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="pickVideoUrl(row)" size="small" type="primary" plain @click.stop="openDetail(row)">
+              预览/下载
+            </el-button>
+            <span v-else class="muted">-</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <div class="pagination-wrap motion-item">
+      <el-pagination
+        v-model:current-page="filters.page"
+        v-model:page-size="filters.size"
+        :total="total"
+        :page-sizes="[12, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        @current-change="() => loadTasks().then(openTaskStream)"
+        @size-change="handleSearch"
+      />
     </div>
 
-    <!-- Empty state -->
-    <div v-if="tasks.length === 0 && !loading" class="empty-state page-enter">
-      <div class="empty-icon-wrap">
-        <div class="empty-icon-circle">
-          <el-icon size="32"><Clock /></el-icon>
-        </div>
-      </div>
-      <p class="empty-title">暂无任务</p>
-      <p class="empty-sub">请输入 Trace ID 查询流水线任务状态</p>
-    </div>
-
-    <!-- Pipeline cards -->
-    <template v-if="tasks.length > 0">
-      <div class="pipeline-header page-enter">
-        <span class="pipeline-label">流水线</span>
-        <span class="pipeline-traceid mono">{{ traceIdInput }}</span>
-      </div>
-
-      <div v-loading="loading" class="task-cards-grid">
-        <div
-          v-for="(task, idx) in tasks"
-          :key="task.id"
-          class="task-card"
-          :style="{ '--status-color': getStatusColor(task.status), '--status-bg': getStatusBg(task.status) }"
-        >
-          <div class="task-card-top">
-            <div class="task-index-wrap">
-              <span class="task-index">{{ String(idx + 1).padStart(2, '0') }}</span>
-            </div>
-            <div class="task-type-wrap">
-              <span class="task-type">{{ getTaskTypeLabel(task.taskType) }}</span>
-              <span class="task-biz mono">{{ task.bizId }}</span>
-            </div>
-            <span
-              class="task-status-badge"
-              :style="{ color: getStatusColor(task.status), background: getStatusBg(task.status) }"
-            >
-              <span
-                class="status-dot"
-                :class="{ pulsing: task.status === 'RUNNING' || task.status === 'PROCESSING' }"
-                :style="{ background: getStatusColor(task.status) }"
-              />
-              {{ getStatusText(task.status) }}
-            </span>
+    <el-drawer v-model="drawerVisible" title="任务详情" size="520px">
+      <template v-if="selectedTask">
+        <div class="detail-stack">
+          <div class="detail-row">
+            <span>任务类型</span>
+            <strong>{{ taskTypeLabel(selectedTask.taskType) }}</strong>
           </div>
-          <div class="task-card-divider" :style="{ background: getStatusColor(task.status) }" />
-          <div class="task-card-body">
-            <div class="task-info-row">
-              <span class="task-info-key">重试次数</span>
-              <span class="task-info-val">{{ task.retryCount }}</span>
-            </div>
-            <div v-if="task.nextRetryTime" class="task-info-row">
-              <span class="task-info-key">下次重试</span>
-              <span class="task-info-val">{{ new Date(task.nextRetryTime).toLocaleString('zh-CN') }}</span>
-            </div>
+          <div class="detail-row">
+            <span>状态</span>
+            <el-tag :type="statusTag(selectedTask.status)" size="small">{{ statusText(selectedTask.status) }}</el-tag>
           </div>
+          <div class="detail-row">
+            <span>Trace ID</span>
+            <code>{{ selectedTask.traceId }}</code>
+          </div>
+          <div class="detail-row">
+            <span>创建时间</span>
+            <strong>{{ formatTime(selectedTask.createTime) }}</strong>
+          </div>
+          <video v-if="pickVideoUrl(selectedTask)" :src="pickVideoUrl(selectedTask)" controls playsinline class="result-video" />
+          <el-button
+            v-if="pickVideoUrl(selectedTask)"
+            type="primary"
+            tag="a"
+            :href="pickVideoUrl(selectedTask)"
+            download
+          >
+            下载视频
+          </el-button>
+          <el-alert
+            v-if="selectedTask.status === 'RUNNING' || selectedTask.status === 'PENDING'"
+            type="info"
+            show-icon
+            :closable="false"
+            title="数字人合成通常需要几分钟，你可以先去处理其他内容，完成后这里会保留记录。"
+          />
+          <el-alert
+            v-if="selectedTask.errorMessage"
+            type="error"
+            show-icon
+            :closable="false"
+            :title="selectedTask.errorMessage"
+          />
+          <el-collapse>
+            <el-collapse-item title="入参 JSON" name="payload">
+              <pre>{{ selectedTask.payloadJson || '-' }}</pre>
+            </el-collapse-item>
+            <el-collapse-item title="结果 JSON" name="result">
+              <pre>{{ selectedTask.resultJson || '-' }}</pre>
+            </el-collapse-item>
+          </el-collapse>
         </div>
-      </div>
-
-      <!-- Detail table -->
-      <div class="detail-table-wrap page-enter">
-        <h3 class="section-title">详细数据</h3>
-        <el-table :data="tasks" style="width: 100%">
-          <el-table-column label="阶段" width="130">
-            <template #default="{ row }">{{ getTaskTypeLabel(row.taskType) }}</template>
-          </el-table-column>
-          <el-table-column prop="bizId" label="Biz ID" />
-          <el-table-column label="状态" width="110">
-            <template #default="{ row }">
-              <div class="table-status-cell">
-                <span
-                  class="status-dot"
-                  :style="{ background: getStatusColor(row.status) }"
-                />
-                {{ getStatusText(row.status) }}
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column prop="retryCount" label="重试" width="60" />
-          <el-table-column label="下次重试" width="180">
-            <template #default="{ row }">
-              {{ row.nextRetryTime ? new Date(row.nextRetryTime).toLocaleString('zh-CN') : '-' }}
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
-    </template>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
-<style lang="scss" scoped>
-@use '@/styles/theme' as *;
-
+<style scoped>
 .task-page {
-  padding: var(--spacing-xl) var(--spacing-2xl);
-  max-width: 1200px;
+  padding: 32px 36px;
+  max-width: 1320px;
 }
 
-/* Header */
 .page-header {
-  margin-bottom: var(--spacing-xl);
-}
-
-.page-header-top {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
 }
 
-.page-title {
-  font-size: var(--font-size-xl);
-  font-weight: 700;
-  color: var(--text-primary);
-  margin: 0 0 4px;
-}
-
-.page-subtitle {
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  margin: 0;
-}
-
-/* Search bar */
-.search-bar {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: var(--spacing-xl);
-}
-
-.search-input {
-  max-width: 480px;
-
-  :deep(.el-input__wrapper) {
-    background: var(--bg-surface) !important;
-    border-color: var(--border-default) !important;
-    border-radius: var(--radius-md) !important;
-  }
-}
-
-/* Empty state */
-.empty-state {
-  text-align: center;
-  padding: 80px 0;
-}
-
-.empty-icon-wrap {
-  margin-bottom: 20px;
-}
-
-.empty-icon-circle {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
+.header-actions {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-}
-
-.empty-title {
-  font-size: var(--font-size-md);
-  color: var(--text-secondary);
-  margin: 0 0 6px;
-  font-weight: 500;
-}
-
-.empty-sub {
-  font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  margin: 0;
-}
-
-/* Pipeline header */
-.pipeline-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: var(--spacing-lg);
-}
-
-.pipeline-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  font-weight: 600;
-}
-
-.pipeline-traceid {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
-  color: var(--accent);
-  background: var(--accent-dim);
-  padding: 4px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(78, 110, 242, 0.2);
-}
-
-/* Task cards grid */
-.task-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-xl);
-}
-
-.task-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-  transition: border-color var(--transition-base), box-shadow var(--transition-base), transform var(--transition-base);
-
-  &:hover {
-    border-color: var(--status-color, var(--border-hover));
-    box-shadow: 0 0 20px rgba(0,0,0,0.3);
-    transform: translateY(-2px);
-  }
-}
-
-.task-card-top {
-  display: flex;
-  align-items: flex-start;
   gap: 10px;
-  padding: 14px 14px 12px;
-}
-
-.task-index-wrap {
-  width: 28px;
-  height: 28px;
   flex-shrink: 0;
-  display: flex;
+}
+
+.stream-state {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-default);
-}
-
-.task-index {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.task-type-wrap {
-  flex: 1;
-  min-width: 0;
-}
-
-.task-type {
-  display: block;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.task-biz {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
   white-space: nowrap;
 }
 
-.task-status-badge {
-  display: inline-flex;
+.stream-state::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--warning);
+  box-shadow: 0 0 10px rgba(245, 166, 35, 0.35);
+}
+
+.stream-state.online::before {
+  background: var(--success);
+  box-shadow: 0 0 10px rgba(0, 200, 150, 0.35);
+}
+
+.page-title {
+  margin: 0 0 6px;
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+}
+
+.page-subtitle,
+.muted {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.toolbar-panel,
+.table-panel {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+}
+
+.toolbar-panel {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px;
+  margin-bottom: 16px;
 }
 
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-
-  &.pulsing {
-    animation: pulse-ring 1.5s ease-in-out infinite;
-  }
+.trace-input {
+  width: 260px;
 }
 
-.task-card-divider {
-  height: 2px;
-  opacity: 0.6;
+.table-panel {
+  padding: 10px;
 }
 
-.task-card-body {
-  padding: 12px 14px 14px;
+.pagination-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.detail-stack {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 14px;
 }
 
-.task-info-row {
+.detail-row {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-default);
 }
 
-.task-info-key {
-  font-size: 11px;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.task-info-val {
-  font-size: 11px;
+.detail-row span {
   color: var(--text-secondary);
-  text-align: right;
+}
+
+.detail-row code {
+  max-width: 320px;
   word-break: break-all;
 }
 
-.mono {
-  font-family: var(--font-mono);
+.result-video {
+  width: 100%;
+  max-height: 62vh;
+  border-radius: var(--radius-md);
+  background: #000;
 }
 
-/* Detail table */
-.detail-table-wrap {
-  margin-top: var(--spacing-lg);
-}
-
-.section-title {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
   color: var(--text-secondary);
-  margin: 0 0 var(--spacing-md);
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
+  font-size: 12px;
 }
 
-.table-status-cell {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
+@media (max-width: 768px) {
+  .task-page {
+    padding: 18px;
+  }
+
+  .trace-input {
+    width: 100%;
+  }
 }
 </style>

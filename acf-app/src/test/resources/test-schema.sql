@@ -69,10 +69,13 @@ MERGE INTO t_promotion_rule (code, applicable_plan_code, gift_months, valid_from
 
 CREATE TABLE IF NOT EXISTS t_task_job (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT,
     task_type VARCHAR(30) NOT NULL,
     biz_id VARCHAR(64) NOT NULL,
     trace_id VARCHAR(64) NOT NULL,
     payload_json TEXT NOT NULL,
+    result_json TEXT,
+    error_message TEXT,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     priority INT DEFAULT 5,
     retry_count INT DEFAULT 0,
@@ -81,7 +84,8 @@ CREATE TABLE IF NOT EXISTS t_task_job (
     worker_id VARCHAR(50),
     version INT DEFAULT 0,
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME DEFAULT CURRENT_TIMESTAMP
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_task_user_type_status (user_id, task_type, status)
 );
 
 CREATE TABLE IF NOT EXISTS t_task_log (
@@ -118,14 +122,37 @@ CREATE TABLE IF NOT EXISTS t_content_draft (
 CREATE TABLE IF NOT EXISTS t_material (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     user_id BIGINT NOT NULL,
+    owner_user_id BIGINT,
     type VARCHAR(20) NOT NULL,
+    scope VARCHAR(20) NOT NULL DEFAULT 'USER',
+    category VARCHAR(80),
+    display_name VARCHAR(100),
     url VARCHAR(500) NOT NULL,
+    storage_key VARCHAR(500),
+    bucket VARCHAR(100),
+    size_bytes BIGINT,
+    etag VARCHAR(120),
+    mime_type VARCHAR(100),
+    thumbnail_url VARCHAR(500),
+    status VARCHAR(20) NOT NULL DEFAULT 'ONLINE',
+    sort_order INT DEFAULT 0,
+    tags VARCHAR(500),
     duration_seconds INT,
     expire_time DATETIME,
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     deleted TINYINT DEFAULT 0,
-    INDEX idx_user_type (user_id, type)
+    INDEX idx_user_type (user_id, type),
+    INDEX idx_storage_key_scope (storage_key, scope)
+);
+
+CREATE TABLE IF NOT EXISTS t_material_quota (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT NOT NULL UNIQUE,
+    avatar_video_limit INT NOT NULL DEFAULT 1,
+    audio_limit INT NOT NULL DEFAULT 3,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS t_voice_profile (
@@ -135,7 +162,7 @@ CREATE TABLE IF NOT EXISTS t_voice_profile (
     source_material_id BIGINT,
     supported_languages VARCHAR(100) DEFAULT 'zh',
     provider VARCHAR(30),
-    provider_voice_id VARCHAR(100),
+    provider_voice_id VARCHAR(500),
     status VARCHAR(20) DEFAULT 'READY',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP,

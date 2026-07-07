@@ -3,6 +3,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { adminApi } from '@/api/admin'
 import type { AdminOrderVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
+import { asArray, asNumber } from '@/utils/apiShape'
 
 const orders = ref<AdminOrderVO[]>([])
 const total = ref(0)
@@ -31,8 +32,8 @@ async function fetchOrders() {
   try {
     const res = await adminApi.getOrders(form.page, form.size, form.status || undefined)
     const page = res.data
-    orders.value = page.data
-    total.value = page.total
+    orders.value = asArray<AdminOrderVO>(page.data)
+    total.value = asNumber(page.total)
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : '加载失败'
     ElMessage.error(msg)

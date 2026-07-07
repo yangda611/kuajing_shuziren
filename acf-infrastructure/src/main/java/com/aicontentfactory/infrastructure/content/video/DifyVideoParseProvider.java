@@ -113,7 +113,7 @@ public class DifyVideoParseProvider implements VideoParseProvider {
 
     private void validateConfig() {
         if (config == null || isBlank(config.getModelId()) || isBlank(config.getApiKey()) || isBlank(config.getEndpoint())) {
-            throw new IllegalStateException("Dify video parse provider config is missing");
+            throw new IllegalStateException("视频文案提取的 Dify 配置缺失，请在环境变量中配置 DIFY_VIDEO_PARSE_API_KEY 或 DIFY_API_KEY，并确认 DIFY_WORKFLOW_NAME 指向视频解析工作流");
         }
     }
 }

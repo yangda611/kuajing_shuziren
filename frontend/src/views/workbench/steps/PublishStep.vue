@@ -4,6 +4,7 @@ import { publishApi } from '@/api/publish'
 import type { PublishAccountVO, PublishTaskVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
 import { gsap } from 'gsap'
+import { asArray } from '@/utils/apiShape'
 
 const props = defineProps<{
   composeWorkId: number
@@ -33,7 +34,7 @@ onMounted(async () => {
   loadingAccounts.value = true
   try {
     const res = await publishApi.getAccounts()
-    accounts.value = res.data.data
+    accounts.value = asArray<PublishAccountVO>(res.data.data)
   } catch {
     ElMessage.warning('加载发布账号失败')
   } finally {
@@ -62,7 +63,7 @@ async function handlePublish() {
       publishMode: form.publishMode,
       platformAccountIds: form.selectedAccountIds,
     })
-    tasks.value = res.data.data
+    tasks.value = asArray<PublishTaskVO>(res.data.data)
     ElMessage.success('发布任务已创建')
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : '发布失败'

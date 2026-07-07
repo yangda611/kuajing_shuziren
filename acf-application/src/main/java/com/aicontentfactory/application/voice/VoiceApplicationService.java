@@ -98,10 +98,17 @@ public class VoiceApplicationService {
                 .sourceMaterialId(sourceMaterialId)
                 .supportedLanguages(languages)
                 .provider("dify")
-                .providerVoiceId(material.getUrl())
+                .providerVoiceId(resolveStableVoiceReference(material))
                 .status("READY")
                 .build();
 
         return voiceProfileRepository.save(profile);
+    }
+
+    private String resolveStableVoiceReference(Material material) {
+        if (material.getStorageKey() != null && !material.getStorageKey().isBlank()) {
+            return material.getStorageKey();
+        }
+        return material.getUrl();
     }
 }

@@ -81,15 +81,41 @@ CREATE TABLE IF NOT EXISTS t_membership_order (
 CREATE TABLE IF NOT EXISTS t_material (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     user_id BIGINT NOT NULL,
+    owner_user_id BIGINT,
     type VARCHAR(20) NOT NULL COMMENT 'VIDEO/AUDIO/IMAGE',
+    scope VARCHAR(20) NOT NULL DEFAULT 'USER' COMMENT 'OFFICIAL/USER',
+    category VARCHAR(80) COMMENT '素材分类',
+    display_name VARCHAR(100) COMMENT '展示名称',
     url VARCHAR(500) NOT NULL COMMENT '文件相对路径或CDN地址',
+    storage_key VARCHAR(500) COMMENT '对象存储Key',
+    bucket VARCHAR(100) COMMENT '存储桶',
+    size_bytes BIGINT COMMENT '文件大小',
+    etag VARCHAR(120) COMMENT '对象ETag',
+    mime_type VARCHAR(100) COMMENT 'MIME类型',
+    thumbnail_url VARCHAR(500) COMMENT '预览封面URL',
+    status VARCHAR(20) NOT NULL DEFAULT 'ONLINE' COMMENT 'DRAFT/ONLINE/OFFLINE',
+    sort_order INT DEFAULT 0,
+    tags VARCHAR(500),
     duration_seconds INT,
     expire_time DATETIME COMMENT 'NULL=永不过期（用户主动上传的素材）',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     deleted TINYINT DEFAULT 0,
-    INDEX idx_user_type (user_id, type)
+    INDEX idx_user_type (user_id, type),
+    INDEX idx_owner_scope_type (owner_user_id, scope, type),
+    INDEX idx_scope_status_type (scope, status, type),
+    INDEX idx_etag_scope (etag, scope),
+    INDEX idx_storage_key_scope (storage_key, scope)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='素材表';
+
+CREATE TABLE IF NOT EXISTS t_material_quota (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT NOT NULL UNIQUE,
+    avatar_video_limit INT NOT NULL DEFAULT 1 COMMENT '自定义数字人视频额度',
+    audio_limit INT NOT NULL DEFAULT 3 COMMENT '声音克隆音频额度',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户素材额度表';
 
 CREATE TABLE IF NOT EXISTS t_voice_profile (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -98,7 +124,7 @@ CREATE TABLE IF NOT EXISTS t_voice_profile (
     source_material_id BIGINT COMMENT '克隆来源素材ID',
     supported_languages VARCHAR(100) DEFAULT 'zh' COMMENT '支持语言，逗号分隔',
     provider VARCHAR(30) COMMENT 'TTS服务商标识',
-    provider_voice_id VARCHAR(100) COMMENT '服务商侧音色ID',
+    provider_voice_id VARCHAR(500) COMMENT '服务商侧音色ID',
     status VARCHAR(20) DEFAULT 'READY' COMMENT 'READY/CLONING/FAILED',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -224,10 +250,13 @@ CREATE TABLE IF NOT EXISTS t_publish_task (
 
 CREATE TABLE IF NOT EXISTS t_task_job (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT COMMENT '任务归属用户ID',
     task_type VARCHAR(30) NOT NULL COMMENT 'CONTENT_REWRITE/LEGAL_REVIEW/VOICE_GEN/AVATAR_GEN/COMPOSE/PUBLISH',
     biz_id VARCHAR(64) NOT NULL COMMENT '关联业务对象主键（如content_draft.id）',
     trace_id VARCHAR(64) NOT NULL COMMENT 'Pipeline链路追踪ID',
     payload_json TEXT NOT NULL COMMENT '任务入参JSON',
+    result_json TEXT COMMENT '任务成功结果JSON',
+    error_message TEXT COMMENT '任务失败原因',
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/RUNNING/SUCCESS/FAILED/RETRYING/DEAD',
     priority INT DEFAULT 5 COMMENT '数值越小优先级越高',
     retry_count INT DEFAULT 0,
@@ -238,7 +267,8 @@ CREATE TABLE IF NOT EXISTS t_task_job (
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_status_type (status, task_type),
-    INDEX idx_trace (trace_id)
+    INDEX idx_trace (trace_id),
+    INDEX idx_task_user_type_status (user_id, task_type, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='任务队列表';
 
 CREATE TABLE IF NOT EXISTS t_task_log (

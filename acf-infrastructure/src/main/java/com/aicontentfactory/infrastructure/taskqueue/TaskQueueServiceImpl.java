@@ -2,8 +2,10 @@ package com.aicontentfactory.infrastructure.taskqueue;
 
 import com.aicontentfactory.domain.taskqueue.model.TaskJob;
 import com.aicontentfactory.domain.taskqueue.service.TaskQueueService;
+import com.aicontentfactory.common.result.PageResult;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
@@ -116,6 +118,8 @@ public class TaskQueueServiceImpl implements TaskQueueService {
         TaskJobDO updated = new TaskJobDO();
         updated.setId(jobId);
         updated.setStatus("SUCCESS");
+        updated.setResultJson(resultJson);
+        updated.setErrorMessage(null);
         taskJobMapper.updateById(updated);
         log.info("任务执行成功: jobId={}", jobId);
     }
@@ -163,6 +167,7 @@ public class TaskQueueServiceImpl implements TaskQueueService {
             updated.setStatus("RETRYING");
             updated.setRetryCount(newRetryCount);
             updated.setNextRetryTime(nextRetry);
+            updated.setErrorMessage(errorMessage);
             taskJobMapper.updateById(updated);
 
             // 加入 Redis ZSet 延迟队列
@@ -180,6 +185,7 @@ public class TaskQueueServiceImpl implements TaskQueueService {
             updated.setId(jobId);
             updated.setStatus("DEAD");
             updated.setRetryCount(newRetryCount);
+            updated.setErrorMessage(errorMessage);
             taskJobMapper.updateById(updated);
             log.warn("任务达到最大重试次数，标记为 DEAD: jobId={}, retryCount={}, error={}",
                     jobId, newRetryCount, errorMessage);
@@ -239,12 +245,33 @@ public class TaskQueueServiceImpl implements TaskQueueService {
      * @param traceId 全链路追踪 ID
      * @return 关联的任务列表（按 ID 升序，反映执行顺序）
      */
+    @Override
     public List<TaskJob> findByTraceId(String traceId) {
         LambdaQueryWrapper<TaskJobDO> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(TaskJobDO::getTraceId, traceId)
                 .orderByAsc(TaskJobDO::getId);
         List<TaskJobDO> list = taskJobMapper.selectList(wrapper);
         return list.stream().map(this::toDomain).collect(Collectors.toList());
+    }
+
+    @Override
+    public PageResult<TaskJob> findTasks(Long userId, String taskType, String status, int page, int size) {
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        LambdaQueryWrapper<TaskJobDO> wrapper = new LambdaQueryWrapper<>();
+        if (userId != null) {
+            wrapper.eq(TaskJobDO::getUserId, userId);
+        }
+        if (taskType != null && !taskType.isBlank()) {
+            wrapper.eq(TaskJobDO::getTaskType, taskType.trim().toUpperCase());
+        }
+        if (status != null && !status.isBlank()) {
+            wrapper.eq(TaskJobDO::getStatus, status.trim().toUpperCase());
+        }
+        wrapper.orderByDesc(TaskJobDO::getId);
+        Page<TaskJobDO> result = taskJobMapper.selectPage(Page.of(safePage, safeSize), wrapper);
+        return new PageResult<>(result.getTotal(), safePage, safeSize,
+                result.getRecords().stream().map(this::toDomain).collect(Collectors.toList()));
     }
 
     /**
@@ -266,8 +293,11 @@ public class TaskQueueServiceImpl implements TaskQueueService {
         d.setId(job.getId());
         d.setTaskType(job.getTaskType());
         d.setBizId(job.getBizId());
+        d.setUserId(job.getUserId());
         d.setTraceId(job.getTraceId());
         d.setPayloadJson(job.getPayloadJson());
+        d.setResultJson(job.getResultJson());
+        d.setErrorMessage(job.getErrorMessage());
         d.setStatus(job.getStatus());
         d.setPriority(job.getPriority());
         d.setRetryCount(job.getRetryCount());
@@ -284,8 +314,11 @@ public class TaskQueueServiceImpl implements TaskQueueService {
                 .id(d.getId())
                 .taskType(d.getTaskType())
                 .bizId(d.getBizId())
+                .userId(d.getUserId())
                 .traceId(d.getTraceId())
                 .payloadJson(d.getPayloadJson())
+                .resultJson(d.getResultJson())
+                .errorMessage(d.getErrorMessage())
                 .status(d.getStatus())
                 .priority(d.getPriority())
                 .retryCount(d.getRetryCount())
@@ -293,6 +326,8 @@ public class TaskQueueServiceImpl implements TaskQueueService {
                 .nextRetryTime(d.getNextRetryTime())
                 .workerId(d.getWorkerId())
                 .version(d.getVersion())
+                .createTime(d.getCreateTime())
+                .updateTime(d.getUpdateTime())
                 .build();
     }
 }

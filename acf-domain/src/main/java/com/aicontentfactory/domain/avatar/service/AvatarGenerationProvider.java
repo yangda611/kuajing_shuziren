@@ -25,4 +25,8 @@ public interface AvatarGenerationProvider {
      * @return 生成的视频 URL。如果 text 超过 50 字，可能返回多段视频 URL（逗号分隔）
      */
     String generateAvatar(String avatarProfileId, String audioUrl, String text);
+
+    default String generateAvatarFromTemplate(String videoUrl, String audioUrl, String refImageUrl, String text) {
+        return generateAvatar(videoUrl, audioUrl, text);
+    }
 }

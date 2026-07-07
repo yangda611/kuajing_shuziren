@@ -47,7 +47,12 @@ RUN mvn package -pl acf-app -am -DskipTests -B
 # =============================================================================
 # 阶段二：Runtime — 最小运行镜像
 # =============================================================================
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:17-jre-jammy
+
+RUN unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 # 工作目录
 WORKDIR /app
