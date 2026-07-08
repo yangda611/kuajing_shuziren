@@ -199,7 +199,7 @@ services:
       # 宿主机 80 端口 → 容器 80 端口
       # 为什么用 80？—— HTTP 默认端口，用户无需输入端口号
       # 生产环境应在 nginx 或外部 CDN 终止 HTTPS，此处不做 HTTPS 配置
-      - "80:80"
+      - "8088:80"
     depends_on:
       - backend-api
       - frontend
