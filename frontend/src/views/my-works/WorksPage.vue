@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { composeApi } from '@/api/compose'
 import type { ComposeWorkVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 import { asArray } from '@/utils/apiShape'
 
 const works = ref<ComposeWorkVO[]>([])
@@ -19,15 +18,6 @@ async function handleSearch() {
   try {
     const res = await composeApi.getWorksByTraceId(traceIdInput.value.trim())
     works.value = asArray<ComposeWorkVO>(res.data.data)
-    await new Promise((r) => setTimeout(r, 50))
-    gsap.from('.work-card', {
-      y: 20,
-      opacity: 0,
-      duration: 0.4,
-      stagger: 0.08,
-      ease: 'power2.out',
-      clearProps: 'transform,opacity',
-    })
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : '查询失败'
     ElMessage.error(msg)
@@ -49,16 +39,6 @@ function getStatusType(status: string): 'success' | 'danger' | 'warning' | 'info
   }
 }
 
-onMounted(() => {
-  gsap.from('.page-enter', {
-    y: 24,
-    opacity: 0,
-    duration: 0.5,
-    stagger: 0.1,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
-})
 </script>
 
 <template>

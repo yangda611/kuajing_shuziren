@@ -68,7 +68,11 @@ public class ComposeTaskHandler implements TaskHandler {
 
             log.info("成片合成完成: composeWorkId={}, traceId={}, avatarClipId={}, finalVideoUrl={}",
                     work.getId(), work.getTraceId(), work.getAvatarClipId(), finalVideoUrl);
-            return "{\"composeWorkId\":" + work.getId() + ",\"finalVideoUrl\":\"" + finalVideoUrl + "\"}";
+            return objectMapper.writeValueAsString(Map.of(
+                    "composeWorkId", work.getId(),
+                    "finalVideoUrl", finalVideoUrl,
+                    "expireTime", work.getExpireTime().toString()
+            ));
         } catch (Exception e) {
             log.error("成片合成失败: jobId={}", job.getId(), e);
             throw new RuntimeException(e);

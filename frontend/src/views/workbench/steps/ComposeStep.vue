@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive } from 'vue'
 import { composeApi } from '@/api/compose'
 import type { GenerateComposeParams } from '@/api/compose'
 import type { ComposeWorkVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 
 const props = defineProps<{
   avatarClipId: number
@@ -62,15 +61,6 @@ function handleNext() {
   }
 }
 
-onMounted(() => {
-  gsap.from('.compose-step-inner', {
-    y: 16,
-    opacity: 0,
-    duration: 0.4,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
-})
 </script>
 
 <template>

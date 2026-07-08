@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted, nextTick } from 'vue'
+import { computed, ref, reactive } from 'vue'
 import { contentApi } from '@/api/content'
 import { taskApi } from '@/api/task'
 import type { ParseContentParams } from '@/api/content'
 import type { ContentDraftVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 
 const emit = defineEmits<{
   done: [params: { traceId: string; contentDraftId: number }]
@@ -98,15 +97,6 @@ function setStage(stage: number) {
 }
 
 function nextTickAnimation() {
-  nextTick(() => requestAnimationFrame(() => {
-    const panel = document.querySelector<HTMLElement>('.stage-panel.is-current')
-    if (!panel) return
-    gsap.fromTo(
-      panel,
-      { opacity: 0, y: 14 },
-      { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out', clearProps: 'transform,opacity' },
-    )
-  }))
 }
 
 async function handleGenerate() {
@@ -202,15 +192,6 @@ function isThinking(stage: 'fetching' | 'optimizing') {
   return loading.value && loadingStage.value === stage
 }
 
-onMounted(() => {
-  gsap.from('.content-step-inner', {
-    y: 16,
-    opacity: 0,
-    duration: 0.4,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
-})
 </script>
 
 <template>
@@ -530,8 +511,7 @@ onMounted(() => {
   margin-top: 6px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 0 rgba(78, 110, 242, 0.5);
-  animation: pulse-dot 1.5s ease-in-out infinite;
+  box-shadow: 0 0 0 6px rgba(78, 110, 242, 0.12);
 }
 
 .mono-box {
@@ -600,12 +580,6 @@ onMounted(() => {
 .panel-fade-leave-to {
   opacity: 0;
   transform: translateY(10px);
-}
-
-@keyframes pulse-dot {
-  0% { box-shadow: 0 0 0 0 rgba(78, 110, 242, 0.45); }
-  70% { box-shadow: 0 0 0 10px rgba(78, 110, 242, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(78, 110, 242, 0); }
 }
 
 @media (max-width: 1100px) {

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 import { contentApi } from '@/api/content'
 import { materialApi } from '@/api/material'
 import { voiceApi } from '@/api/voice'
@@ -308,14 +307,6 @@ function handleNext() {
 
 onMounted(async () => {
   await Promise.all([loadProfiles(), loadMaterials(), loadDraftContext()])
-  gsap.from('.voice-step-inner .voice-panel', {
-    y: 14,
-    opacity: 0,
-    duration: 0.4,
-    stagger: 0.08,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
 })
 </script>
 
@@ -579,7 +570,6 @@ onMounted(async () => {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 8px rgba(78, 110, 242, 0.12);
-  animation: pulse 1.2s ease-in-out infinite;
 }
 
 .result-box {
@@ -661,18 +651,6 @@ onMounted(async () => {
 
 .selected-box span {
   color: var(--text-secondary);
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(0.9);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.1);
-  }
 }
 
 @media (max-width: 1100px) {

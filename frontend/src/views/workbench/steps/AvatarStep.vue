@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 import { materialApi } from '@/api/material'
 import { avatarApi } from '@/api/avatar'
 import type { AvatarClipVO, MaterialVO } from '@/types/api'
@@ -115,14 +114,6 @@ function seekPreviewFrame(event: Event) {
 
 onMounted(async () => {
   await loadTemplates()
-  gsap.from('.avatar-template-step .motion-item', {
-    y: 14,
-    opacity: 0,
-    duration: 0.35,
-    stagger: 0.04,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
 })
 
 onBeforeUnmount(() => {

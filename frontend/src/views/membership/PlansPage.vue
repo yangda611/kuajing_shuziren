@@ -2,7 +2,6 @@
 import { ref, onMounted } from 'vue'
 import { useMembershipStore } from '@/store/membership'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 
 const membershipStore = useMembershipStore()
 const loading = ref(false)
@@ -20,23 +19,6 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-  gsap.from('.page-enter', {
-    y: 24,
-    opacity: 0,
-    duration: 0.5,
-    stagger: 0.1,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
-  gsap.from('.plan-card', {
-    y: 30,
-    opacity: 0,
-    duration: 0.5,
-    stagger: 0.1,
-    ease: 'power2.out',
-    delay: 0.3,
-    clearProps: 'transform,opacity',
-  })
 })
 
 async function handleBuy(planCode: string) {

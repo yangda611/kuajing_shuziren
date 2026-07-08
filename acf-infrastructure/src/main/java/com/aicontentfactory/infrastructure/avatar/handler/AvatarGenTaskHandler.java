@@ -80,7 +80,11 @@ public class AvatarGenTaskHandler implements TaskHandler {
             avatarClipRepository.save(clip);
             log.info("Avatar generation finished: clipId={}, traceId={}, voiceClipId={}, avatarProfileId={}",
                     clip.getId(), clip.getTraceId(), voiceClipId, avatarProfileId);
-            return "{\"clipId\":" + clip.getId() + ",\"videoUrl\":\"" + videoUrl + "\"}";
+            return objectMapper.writeValueAsString(Map.of(
+                    "clipId", clip.getId(),
+                    "videoUrl", videoUrl,
+                    "expireTime", clip.getExpireTime().toString()
+            ));
         } catch (Exception e) {
             log.error("Avatar generation failed: jobId={}", job.getId(), e);
             try {

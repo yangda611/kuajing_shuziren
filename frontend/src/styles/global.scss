@@ -125,6 +125,83 @@ html, body, #app {
   border-radius: var(--radius-sm) !important;
 }
 
+.el-pagination {
+  --el-pagination-bg-color: transparent;
+  --el-pagination-button-bg-color: rgba(26, 29, 40, 0.92);
+  --el-pagination-button-color: var(--text-secondary);
+  --el-pagination-button-disabled-bg-color: rgba(20, 23, 32, 0.68);
+  --el-pagination-button-disabled-color: var(--text-disabled);
+  --el-pagination-hover-color: var(--accent-light);
+  --el-pagination-font-size: var(--font-size-sm);
+
+  color: var(--text-secondary) !important;
+  gap: 6px;
+
+  .el-pagination__total,
+  .el-pagination__jump,
+  .el-pagination__goto,
+  .el-pagination__classifier {
+    color: var(--text-secondary) !important;
+  }
+
+  button,
+  .btn-prev,
+  .btn-next,
+  .el-pager li {
+    min-width: 32px !important;
+    height: 32px !important;
+    margin: 0 2px !important;
+    border: 1px solid var(--border-default) !important;
+    border-radius: var(--radius-sm) !important;
+    background: rgba(26, 29, 40, 0.92) !important;
+    color: var(--text-secondary) !important;
+    box-shadow: none !important;
+  }
+
+  button:hover,
+  .btn-prev:hover,
+  .btn-next:hover,
+  .el-pager li:hover {
+    border-color: var(--border-hover) !important;
+    background: var(--bg-hover) !important;
+    color: var(--accent-light) !important;
+  }
+
+  button:disabled,
+  button.is-disabled,
+  .btn-prev:disabled,
+  .btn-next:disabled,
+  .btn-prev.is-disabled,
+  .btn-next.is-disabled {
+    border-color: rgba(42, 45, 58, 0.72) !important;
+    background: rgba(20, 23, 32, 0.68) !important;
+    color: var(--text-disabled) !important;
+    cursor: not-allowed !important;
+  }
+
+  .el-pager li.is-active,
+  .el-pager li.is-active:hover {
+    border-color: rgba(78, 110, 242, 0.58) !important;
+    background: var(--bg-active) !important;
+    color: var(--accent-light) !important;
+    font-weight: 700 !important;
+  }
+
+  .el-pager li.more {
+    background: transparent !important;
+    border-color: transparent !important;
+    color: var(--text-muted) !important;
+  }
+
+  .el-pagination__sizes {
+    margin-right: 4px !important;
+
+    .el-select {
+      width: 96px;
+    }
+  }
+}
+
 .el-card {
   background: var(--bg-surface) !important;
   border: 1px solid var(--border-default) !important;

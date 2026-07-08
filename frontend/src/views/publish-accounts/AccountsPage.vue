@@ -3,7 +3,6 @@ import { ref, reactive, onMounted } from 'vue'
 import { publishApi } from '@/api/publish'
 import type { PublishAccountVO } from '@/types/api'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { gsap } from 'gsap'
 import { asArray } from '@/utils/apiShape'
 
 const accounts = ref<PublishAccountVO[]>([])
@@ -25,14 +24,6 @@ const platforms = [
 
 onMounted(async () => {
   await fetchAccounts()
-  gsap.from('.page-enter', {
-    y: 24,
-    opacity: 0,
-    duration: 0.5,
-    stagger: 0.1,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
 })
 
 async function fetchAccounts() {

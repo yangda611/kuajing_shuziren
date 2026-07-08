@@ -3,7 +3,6 @@ import { ref, reactive, onMounted } from 'vue'
 import { publishApi } from '@/api/publish'
 import type { PublishAccountVO, PublishTaskVO } from '@/types/api'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 import { asArray } from '@/utils/apiShape'
 
 const props = defineProps<{
@@ -40,13 +39,6 @@ onMounted(async () => {
   } finally {
     loadingAccounts.value = false
   }
-  gsap.from('.publish-step-inner', {
-    y: 16,
-    opacity: 0,
-    duration: 0.4,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
 })
 
 async function handlePublish() {

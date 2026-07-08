@@ -3,7 +3,7 @@ import { membershipApi } from '@/api/membership'
 import { adminApi } from '@/api/admin'
 import type { ApiResult, MaterialVO, MembershipVO, PlanVO } from '@/types/api'
 import { asArray } from '@/utils/apiShape'
-import { cachedResource, runWhenIdle } from '@/utils/resourceCache'
+import { cachedResource } from '@/utils/resourceCache'
 
 const routeLoaders: Record<string, () => Promise<unknown>> = {
   '/workbench': () => import('@/views/workbench/WorkbenchLayout.vue'),
@@ -16,6 +16,20 @@ const routeLoaders: Record<string, () => Promise<unknown>> = {
   '/admin/tasks': () => import('@/views/admin/TasksAdminPage.vue'),
   '/admin/orders': () => import('@/views/admin/OrdersPage.vue'),
   '/admin/promotions': () => import('@/views/admin/PromotionsPage.vue'),
+}
+
+const warmedRouteModules = new Map<string, Promise<unknown>>()
+
+function warmRouteModule(path: string) {
+  const loader = routeLoaders[path]
+  if (!loader) return
+
+  if (!warmedRouteModules.has(path)) {
+    warmedRouteModules.set(path, loader().catch((error) => {
+      warmedRouteModules.delete(path)
+      throw error
+    }))
+  }
 }
 
 export function officialVideoMaterials() {
@@ -40,8 +54,7 @@ export function currentMembership() {
 }
 
 export function warmRoute(path: string, isAdmin = false) {
-  const loader = routeLoaders[path]
-  loader?.()
+  warmRouteModule(path)
 
   if (!localStorage.getItem('token')) return
   if (path === '/my-materials') {
@@ -52,18 +65,4 @@ export function warmRoute(path: string, isAdmin = false) {
   } else if (path === '/admin/dashboard' && isAdmin) {
     void cachedResource('admin:dashboard', async () => (await adminApi.getDashboard()).data.data, 30_000)
   }
-}
-
-export function warmLikelyRoutes(currentPath: string, isAdmin = false) {
-  runWhenIdle(() => {
-    const baseRoutes = ['/workbench', '/my-materials', '/membership/plans']
-    for (const path of baseRoutes) {
-      if (path !== currentPath) warmRoute(path, isAdmin)
-    }
-    if (isAdmin) {
-      warmRoute('/admin/dashboard', true)
-      warmRoute('/admin/materials', true)
-      warmRoute('/admin/tasks', true)
-    }
-  })
 }

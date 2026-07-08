@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -43,45 +42,6 @@ async function handleLogin() {
   }
 }
 
-onMounted(() => {
-  // Logo pulse
-  gsap.from('.login-logo-mark', {
-    scale: 0.6,
-    opacity: 0,
-    duration: 0.9,
-    ease: 'elastic.out(1, 0.5)',
-    delay: 0.2,
-    clearProps: 'transform,opacity',
-  })
-  // Tagline fade in
-  gsap.from('.login-tagline-inner', {
-    y: 20,
-    opacity: 0,
-    duration: 0.7,
-    ease: 'power2.out',
-    delay: 0.4,
-    clearProps: 'transform,opacity',
-  })
-  // Card slides up
-  gsap.from('.login-card-content', {
-    y: 48,
-    opacity: 0,
-    duration: 0.7,
-    ease: 'power3.out',
-    delay: 0.35,
-    clearProps: 'transform,opacity',
-  })
-  // Form items stagger
-  gsap.from('.login-form-item', {
-    y: 20,
-    opacity: 0,
-    duration: 0.45,
-    stagger: 0.08,
-    ease: 'power2.out',
-    delay: 0.55,
-    clearProps: 'transform,opacity',
-  })
-})
 </script>
 
 <template>
@@ -255,21 +215,13 @@ onMounted(() => {
   height: 3px;
   border-radius: 50%;
   background: rgba(78, 110, 242, 0.5);
-  animation: particleFloat 6s ease-in-out infinite;
 
-  &-1 { left: 15%; top: 70%; animation-delay: 0s; animation-duration: 7s; }
-  &-2 { left: 25%; top: 45%; animation-delay: 1.2s; animation-duration: 5.5s; }
-  &-3 { left: 40%; top: 60%; animation-delay: 2.4s; animation-duration: 6.5s; }
-  &-4 { left: 55%; top: 35%; animation-delay: 0.6s; animation-duration: 8s; }
-  &-5 { left: 70%; top: 50%; animation-delay: 3s; animation-duration: 5s; }
-  &-6 { left: 80%; top: 65%; animation-delay: 1.8s; animation-duration: 7.5s; }
-}
-
-@keyframes particleFloat {
-  0%   { transform: translateY(0) scale(1); opacity: 0; }
-  20%  { opacity: 0.5; }
-  80%  { opacity: 0.5; }
-  100% { transform: translateY(-60px) scale(0.4); opacity: 0; }
+  &-1 { left: 15%; top: 70%; opacity: 0.35; }
+  &-2 { left: 25%; top: 45%; opacity: 0.5; }
+  &-3 { left: 40%; top: 60%; opacity: 0.4; }
+  &-4 { left: 55%; top: 35%; opacity: 0.55; }
+  &-5 { left: 70%; top: 50%; opacity: 0.45; }
+  &-6 { left: 80%; top: 65%; opacity: 0.35; }
 }
 
 .login-left-content {
@@ -301,13 +253,6 @@ onMounted(() => {
   border-radius: 50%;
   background: transparent;
   border: 1.5px solid rgba(78, 110, 242, 0.15);
-  animation: logoPulse 3s ease-in-out infinite;
-}
-
-@keyframes logoPulse {
-  0%   { transform: scale(0.8); opacity: 0.6; border-color: rgba(78, 110, 242, 0.2); }
-  50%  { transform: scale(1.3); opacity: 0; border-color: rgba(78, 110, 242, 0); }
-  100% { transform: scale(1.5); opacity: 0; border-color: rgba(78, 110, 242, 0); }
 }
 
 /* Tagline */

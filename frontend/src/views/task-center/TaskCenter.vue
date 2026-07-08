@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { gsap } from 'gsap'
 import { taskApi } from '@/api/task'
 import type { TaskJobVO } from '@/types/api'
 import { unwrapPage } from '@/utils/apiShape'
@@ -69,19 +68,63 @@ function parseJson(value?: string): Record<string, unknown> {
   }
 }
 
+function pickString(candidates: unknown[]) {
+  return candidates.find((item) => typeof item === 'string' && item.trim()) as string || ''
+}
+
 function pickVideoUrl(task: TaskJobVO | null) {
   if (!task) return ''
   const result = parseJson(task.resultJson)
   const payload = parseJson(task.payloadJson)
-  const candidates = [
+  return pickString([
     result.videoUrl,
     result.video_url,
+    result.finalVideoUrl,
+    result.final_video_url,
+    result.downloadUrl,
+    result.download_url,
+    result.fileUrl,
+    result.file_url,
     result.url,
     result.output,
     payload.videoUrl,
     payload.video_url,
-  ]
-  return candidates.find((item) => typeof item === 'string' && item) as string || ''
+  ])
+}
+
+function parseTimeMs(value: string) {
+  const ms = new Date(value.replace(' ', 'T')).getTime()
+  return Number.isFinite(ms) ? ms : 0
+}
+
+function pickVideoExpireTime(task: TaskJobVO | null) {
+  if (!task) return ''
+  const result = parseJson(task.resultJson)
+  const explicitExpireTime = pickString([
+    result.expireTime,
+    result.expire_time,
+    result.videoExpireTime,
+    result.video_expire_time,
+    result.expiresAt,
+    result.expires_at,
+  ])
+  if (explicitExpireTime) return explicitExpireTime
+
+  const createdAt = parseTimeMs(task.createTime)
+  if (!createdAt) return ''
+  if (task.taskType === 'AVATAR_GEN') {
+    return new Date(createdAt + 24 * 60 * 60 * 1000).toISOString()
+  }
+  if (task.taskType === 'COMPOSE') {
+    return new Date(createdAt + 72 * 60 * 60 * 1000).toISOString()
+  }
+  return ''
+}
+
+function isVideoExpired(task: TaskJobVO | null) {
+  if (!pickVideoUrl(task)) return false
+  const expireTime = pickVideoExpireTime(task)
+  return Boolean(expireTime && parseTimeMs(expireTime) <= Date.now())
 }
 
 function applyTaskPage(value: unknown) {
@@ -175,14 +218,6 @@ function openDetail(row: TaskJobVO) {
 onMounted(async () => {
   await loadTasks()
   openTaskStream()
-  gsap.from('.task-page .motion-item', {
-    y: 14,
-    opacity: 0,
-    duration: 0.36,
-    stagger: 0.05,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
 })
 
 onBeforeUnmount(() => {
@@ -251,7 +286,8 @@ onBeforeUnmount(() => {
         </el-table-column>
         <el-table-column label="结果" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="pickVideoUrl(row)" size="small" type="primary" plain @click.stop="openDetail(row)">
+            <el-tag v-if="isVideoExpired(row)" type="info" size="small">已过期</el-tag>
+            <el-button v-else-if="pickVideoUrl(row)" size="small" type="primary" plain @click.stop="openDetail(row)">
               预览/下载
             </el-button>
             <span v-else class="muted">-</span>
@@ -291,9 +327,16 @@ onBeforeUnmount(() => {
             <span>创建时间</span>
             <strong>{{ formatTime(selectedTask.createTime) }}</strong>
           </div>
-          <video v-if="pickVideoUrl(selectedTask)" :src="pickVideoUrl(selectedTask)" controls playsinline class="result-video" />
+          <el-alert
+            v-if="isVideoExpired(selectedTask)"
+            type="warning"
+            show-icon
+            :closable="false"
+            title="视频已过期，无法预览或下载。"
+          />
+          <video v-else-if="pickVideoUrl(selectedTask)" :src="pickVideoUrl(selectedTask)" controls playsinline class="result-video" />
           <el-button
-            v-if="pickVideoUrl(selectedTask)"
+            v-if="pickVideoUrl(selectedTask) && !isVideoExpired(selectedTask)"
             type="primary"
             tag="a"
             :href="pickVideoUrl(selectedTask)"
@@ -315,14 +358,6 @@ onBeforeUnmount(() => {
             :closable="false"
             :title="selectedTask.errorMessage"
           />
-          <el-collapse>
-            <el-collapse-item title="入参 JSON" name="payload">
-              <pre>{{ selectedTask.payloadJson || '-' }}</pre>
-            </el-collapse-item>
-            <el-collapse-item title="结果 JSON" name="result">
-              <pre>{{ selectedTask.resultJson || '-' }}</pre>
-            </el-collapse-item>
-          </el-collapse>
         </div>
       </template>
     </el-drawer>
@@ -444,14 +479,6 @@ onBeforeUnmount(() => {
   max-height: 62vh;
   border-radius: var(--radius-md);
   background: #000;
-}
-
-pre {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: var(--text-secondary);
-  font-size: 12px;
 }
 
 @media (max-width: 768px) {

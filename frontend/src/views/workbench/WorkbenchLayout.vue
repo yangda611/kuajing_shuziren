@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { gsap } from 'gsap'
+import { computed, ref } from 'vue'
 import ContentStep from './steps/ContentStep.vue'
 import VoiceStep from './steps/VoiceStep.vue'
 import AvatarStep from './steps/AvatarStep.vue'
@@ -22,33 +21,8 @@ const pipelineProgress = computed(() => {
 })
 
 function animateStepChange(direction: 'next' | 'prev', callback: () => void) {
-  const container = document.querySelector<HTMLElement>('.step-content-wrap')
-  if (!container) {
-    callback()
-    return
-  }
-
-  const outX = direction === 'next' ? -30 : 30
-  const inX = direction === 'next' ? 30 : -30
-
-  gsap.to(container, {
-    opacity: 0,
-    x: outX,
-    duration: 0.18,
-    ease: 'power1.in',
-    onComplete: () => {
-      callback()
-      nextTick(() => {
-        const nextContainer = document.querySelector<HTMLElement>('.step-content-wrap')
-        if (!nextContainer) return
-        gsap.fromTo(
-          nextContainer,
-          { opacity: 0, x: inX },
-          { opacity: 1, x: 0, duration: 0.34, ease: 'power2.out', clearProps: 'transform,opacity' },
-        )
-      })
-    },
-  })
+  void direction
+  callback()
 }
 
 function goNext() {
@@ -78,25 +52,6 @@ function handleAvatarDone(_params: { avatarClipId: number }) {
   // 数字人合成是后台长任务，结果统一沉淀到任务中心。
 }
 
-onMounted(() => {
-  gsap.from('.pipeline-step', {
-    y: -12,
-    opacity: 0,
-    duration: 0.42,
-    stagger: 0.08,
-    ease: 'power2.out',
-    delay: 0.12,
-    clearProps: 'transform,opacity',
-  })
-  gsap.from('.step-content-area', {
-    y: 20,
-    opacity: 0,
-    duration: 0.5,
-    ease: 'power2.out',
-    delay: 0.28,
-    clearProps: 'transform,opacity',
-  })
-})
 </script>
 
 <template>
@@ -266,8 +221,7 @@ onMounted(() => {
     border-color: var(--accent);
     background: var(--accent-dim);
     color: var(--accent);
-    box-shadow: 0 0 18px rgba(78, 110, 242, 0.45);
-    animation: pulse-ring 2.5s ease-in-out infinite;
+    box-shadow: 0 0 10px rgba(78, 110, 242, 0.26);
   }
 }
 

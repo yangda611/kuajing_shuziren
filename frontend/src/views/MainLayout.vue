@@ -2,9 +2,8 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { gsap } from 'gsap'
 import { useAuthStore } from '@/store/auth'
-import { warmLikelyRoutes, warmRoute } from '@/utils/routeWarmup'
+import { warmRoute } from '@/utils/routeWarmup'
 
 const route = useRoute()
 const router = useRouter()
@@ -32,12 +31,8 @@ function isActive(path: string) {
   return route.path === path || route.path.startsWith(path + '/')
 }
 
-function warmPath(path: string) {
-  warmRoute(path, authStore.isAdmin)
-}
-
 function goPath(path: string) {
-  warmPath(path)
+  warmRoute(path, authStore.isAdmin)
   if (route.path !== path) {
     router.push(path)
   }
@@ -61,37 +56,11 @@ onMounted(async () => {
   if (!authStore.user && authStore.token) {
     await authStore.fetchMe()
   }
-  warmLikelyRoutes(route.path, authStore.isAdmin)
-
-  gsap.from('.sidebar-nav-item', {
-    x: -24,
-    opacity: 0,
-    duration: 0.4,
-    stagger: 0.06,
-    ease: 'power2.out',
-    delay: 0.1,
-    clearProps: 'transform,opacity',
-  })
-  gsap.from('.sidebar-logo-wrap', {
-    y: -16,
-    opacity: 0,
-    duration: 0.45,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
-  gsap.from('.main-content-area', {
-    opacity: 0,
-    duration: 0.4,
-    ease: 'power2.out',
-    delay: 0.2,
-    clearProps: 'opacity',
-  })
 })
 
 watch(
   () => route.path,
-  (path) => {
-    warmLikelyRoutes(path, authStore.isAdmin)
+  () => {
     routeSwitching.value = false
     void nextTick(() => {
       routeSwitching.value = true
@@ -111,7 +80,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="main-layout-container">
     <aside class="main-sidebar pc-only">
-      <div class="sidebar-logo-wrap" @mouseenter="warmPath('/workbench')" @focusin="warmPath('/workbench')" @click="goPath('/workbench')">
+      <div class="sidebar-logo-wrap" @click="goPath('/workbench')">
         <div class="sidebar-logo-icon">
           <svg width="28" height="28" viewBox="0 0 48 48" fill="none">
             <rect x="4" y="4" width="18" height="18" rx="4" fill="#4e6ef2"/>
@@ -132,8 +101,6 @@ onBeforeUnmount(() => {
           :key="item.path"
           class="sidebar-nav-item"
           :class="{ active: isActive(item.path) }"
-          @mouseenter="warmPath(item.path)"
-          @focusin="warmPath(item.path)"
           @click="goPath(item.path)"
         >
           <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
@@ -151,8 +118,6 @@ onBeforeUnmount(() => {
             :key="item.path"
             class="sidebar-nav-item sidebar-nav-item--admin"
             :class="{ active: isActive(item.path) }"
-            @mouseenter="warmPath(item.path)"
-            @focusin="warmPath(item.path)"
             @click="goPath(item.path)"
           >
             <el-icon class="nav-icon"><Setting /></el-icon>
@@ -163,7 +128,7 @@ onBeforeUnmount(() => {
       </nav>
 
       <div class="sidebar-footer">
-        <div class="sidebar-user-section" @mouseenter="warmPath('/membership/plans')" @focusin="warmPath('/membership/plans')" @click="goPath('/membership/plans')">
+        <div class="sidebar-user-section" @click="goPath('/membership/plans')">
           <div class="user-avatar">
             <span class="avatar-initial">{{ authStore.isAdmin ? 'A' : 'U' }}</span>
           </div>
@@ -251,7 +216,6 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  animation: pulse-ring 4s ease-in-out infinite;
 }
 
 .sidebar-logo-group {
@@ -317,7 +281,8 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   font-weight: 500;
-  transition: all var(--transition-base);
+  background: transparent;
+  transform: translate3d(0, 0, 0);
   overflow: hidden;
   user-select: none;
 
@@ -327,12 +292,15 @@ onBeforeUnmount(() => {
   }
 
   .nav-icon {
+    position: relative;
+    z-index: 1;
     font-size: 18px;
     flex-shrink: 0;
-    transition: color var(--transition-fast), transform var(--transition-fast);
   }
 
   .nav-label {
+    position: relative;
+    z-index: 1;
     white-space: nowrap;
   }
 
@@ -344,28 +312,27 @@ onBeforeUnmount(() => {
     width: 3px;
     border-radius: 0 3px 3px 0;
     background: var(--accent);
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform var(--transition-base);
+    opacity: 0;
     box-shadow: 0 0 8px rgba(78, 110, 242, 0.6);
+    z-index: 1;
   }
 
   &:hover {
     color: var(--text-primary);
-    background: var(--bg-hover);
+    background-color: var(--bg-hover);
 
-    .nav-icon {
-      transform: translateX(2px);
+    .nav-active-pill {
+      opacity: 1;
     }
   }
 
   &.active {
     color: var(--accent);
-    background: var(--bg-active);
+    background-color: var(--bg-active);
     font-weight: 600;
 
     .nav-active-pill {
-      transform: scaleX(1);
+      opacity: 1;
     }
 
     .nav-icon {
@@ -545,14 +512,9 @@ onBeforeUnmount(() => {
   content: '';
   position: absolute;
   inset: 0;
-  width: 40%;
+  width: 100%;
   background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  animation: route-loading 900ms ease-in-out infinite;
-}
-
-@keyframes route-loading {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(260%); }
+  opacity: 0.55;
 }
 
 .mobile-bottom-nav {

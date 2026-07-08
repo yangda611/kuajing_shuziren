@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import { useRouter, useRoute } from 'vue-router'
-import { gsap } from 'gsap'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -14,24 +13,12 @@ onMounted(async () => {
   router.beforeEach((_to, _from, next) => {
     if (loadingTimer) window.clearTimeout(loadingTimer)
     globalLoading.value = true
-    void nextTick(() => {
-      gsap.fromTo('.global-loading-bar', { scaleX: 0 }, { scaleX: 0.72, duration: 0.42, ease: 'power2.out' })
-    })
     next()
   })
   router.afterEach(() => {
-    void nextTick(() => {
-      gsap.to('.global-loading-bar', {
-        scaleX: 1,
-        duration: 0.18,
-        ease: 'power1.out',
-        onComplete: () => {
-          loadingTimer = window.setTimeout(() => {
-            globalLoading.value = false
-          }, 120)
-        },
-      })
-    })
+    loadingTimer = window.setTimeout(() => {
+      globalLoading.value = false
+    }, 120)
   })
 
   if (authStore.isLoggedIn) {

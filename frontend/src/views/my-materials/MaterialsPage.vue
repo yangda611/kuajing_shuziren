@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { gsap } from 'gsap'
 import { materialApi } from '@/api/material'
 import type { MaterialUsageVO, MaterialVO } from '@/types/api'
 import { asArray } from '@/utils/apiShape'
@@ -198,14 +197,6 @@ function formatSize(bytes?: number) {
 
 onMounted(async () => {
   await loadMaterials()
-  gsap.from('.material-center .asset-card', {
-    y: 18,
-    opacity: 0,
-    duration: 0.4,
-    stagger: 0.04,
-    ease: 'power2.out',
-    clearProps: 'transform,opacity',
-  })
 })
 </script>
 
